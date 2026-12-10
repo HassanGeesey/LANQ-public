@@ -4,6 +4,34 @@ import httpx
 from fastapi.testclient import TestClient
 
 COOKIE = "lanq_participant"
+ROSTER_CSV = """student_id
+s-001
+s-0
+s-1
+s-2
+s-3
+42
+s-002
+s-perfect
+s-mixed
+s-none
+s-shuffled
+"A,1"
+s-done
+s-working
+s-new
+s-ada
+s-thorough
+s-partial
+s-silent
+s-waiting
+s-old
+s-joined
+s-early
+s-late
+s-low
+s-one
+"""
 
 
 def live(client: TestClient) -> httpx.Response:
@@ -100,10 +128,23 @@ def create_quiz(admin_client: TestClient, title: str = "Capitals") -> dict:
 
 def start_session(admin_client: TestClient, quiz_id: int) -> dict:
     response = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": quiz_id}
+        "/api/admin/sessions",
+        json={"quiz_id": quiz_id, "csv_text": ROSTER_CSV},
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def start_qna(admin_client: TestClient, title: str = "Ask the class") -> dict:
+    response = admin_client.post("/api/admin/qna/start", json={"title": title})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def submit_qna(client: TestClient, text: str, name: str = "") -> httpx.Response:
+    return client.post(
+        "/api/student/qna/submit", json={"text": text, "name": name}
+    )
 
 
 def join(client: TestClient, **fields: str) -> httpx.Response:

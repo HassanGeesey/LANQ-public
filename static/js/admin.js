@@ -1,12 +1,20 @@
 const views = ["setup", "login", "dashboard"];
-const tabs = ["dashboard", "library", "session", "history", "account"];
+const tabs = ["dashboard", "library", "files", "history", "account"];
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 6;
 const POLL_INTERVAL_MS = 3000;
+const ROSTER_STORAGE_KEY = "lanq.roster.last";
+const ROSTER_HEADER_IDS = new Set(["id", "student_id"]);
+const ROSTER_FILTERS = ["all", "joined", "in_progress", "submitted", "left"];
+let libraryFilter = "all";
+let historyFilter = "all";
+const DEFAULT_ROSTER_NOTE =
+  "One student ID per row. First row may be a header.";
 const STATUS_LABELS = {
   joined: "Joined",
   in_progress: "In progress",
   submitted: "Submitted",
+  left: "Left LAN",
 };
 const RESULT_LABELS = {
   correct: "Correct",
@@ -28,9 +36,19 @@ function drilldownUrl(participantId) {
 
 let quizzes = [];
 let draft = null;
+let draftDirty = false;
 let editorErrors = {};
 let liveTimer = null;
 let reviewSession = null;
+let sessionCountdownTimer = null;
+let activeQuizId = null;
+let sessionActive = false;
+let rosterFilter = "all";
+let pendingRosterText = null;
+let lastRosterText = null;
+let lastDashboard = null;
+let noticeTimer = null;
+let confirmResolve = null;
 
 function show(name) {
   for (const view of views) {
@@ -48,10 +66,146 @@ function showTab(name) {
   }
 }
 
-function showError(message) {
+function showNotice(message, tone) {
   const el = document.getElementById("error-message");
-  el.textContent = message;
+  const text = document.getElementById("error-message-text");
+  if (noticeTimer !== null) {
+    clearTimeout(noticeTimer);
+    noticeTimer = null;
+  }
+  text.textContent = message;
+  el.classList.toggle("notice-success", tone === "success");
+  el.classList.toggle("notice-error", tone !== "success");
   el.hidden = !message;
+  if (!message) return;
+  if (tone === "success") {
+    noticeTimer = setTimeout(() => {
+      el.hidden = true;
+      noticeTimer = null;
+    }, 5000);
+  }
+}
+
+function showError(message) {
+  showNotice(message, "error");
+}
+
+function showSuccess(message) {
+  showNotice(message, "success");
+}
+
+function clearNotice() {
+  showNotice("", "error");
+}
+
+function formatTimestamp(value) {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  const options = {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  };
+  if (parsed.getFullYear() !== new Date().getFullYear()) {
+    options.year = "numeric";
+  }
+  return new Intl.DateTimeFormat(undefined, options).format(parsed);
+}
+
+function copyText(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "-1000px";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch (err) {
+    copied = false;
+  }
+  document.body.removeChild(area);
+  return copied;
+}
+
+function parseRosterRows(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quoted) {
+      if (char === '"') {
+        if (text[index + 1] === '"') {
+          field += '"';
+          index += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += char;
+    }
+  }
+  row.push(field);
+  rows.push(row);
+  return rows;
+}
+
+function rosterIdCount(text) {
+  const seen = new Set();
+  let count = 0;
+  parseRosterRows(text.replace(/^\uFEFF/, "")).forEach((row, index) => {
+    if (!row.some((cell) => cell.trim())) return;
+    const first = (row[0] || "").trim();
+    if (index === 0 && ROSTER_HEADER_IDS.has(first.toLowerCase())) return;
+    const key = first.toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    count += 1;
+  });
+  return count;
+}
+
+function askConfirm({ title, message, acceptLabel = "Confirm", danger = true }) {
+  const dialog = document.getElementById("confirm-dialog");
+  const accept = document.getElementById("confirm-accept");
+  document.getElementById("confirm-title").textContent = title;
+  document.getElementById("confirm-message").textContent = message;
+  accept.textContent = acceptLabel;
+  accept.className = danger ? "danger" : "primary";
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+    dialog.showModal();
+  });
+}
+
+function resolveConfirm(result) {
+  if (confirmResolve === null) return;
+  const dialog = document.getElementById("confirm-dialog");
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  if (dialog.open) dialog.close();
+  resolve(result);
 }
 
 function escapeHtml(value) {
@@ -103,7 +257,7 @@ function formData(form) {
 function wireForm(formId, url, onSuccess) {
   document.getElementById(formId).addEventListener("submit", async (event) => {
     event.preventDefault();
-    showError("");
+    clearNotice();
     try {
       await postJson(url, formData(event.target));
       onSuccess();
@@ -113,15 +267,24 @@ function wireForm(formId, url, onSuccess) {
   });
 }
 
-function newQuestion() {
+function newQuestion(type) {
+  const isPoll = type === "poll";
   return {
     id: null,
     text: "",
     options: [
-      { text: "", correct: true },
+      { text: "", correct: !isPoll },
       { text: "", correct: false },
     ],
   };
+}
+
+function draftType() {
+  return draft && draft.type === "poll" ? "poll" : "quiz";
+}
+
+function isPollDraft() {
+  return draftType() === "poll";
 }
 
 async function loadLibrary() {
@@ -130,21 +293,55 @@ async function loadLibrary() {
   renderSessionPicker();
 }
 
+function quizTimeLabel(quiz) {
+  const seconds = quiz.time_limit_seconds;
+  if (!seconds) return "No time limit";
+  return `${Math.round(seconds / 60)} min limit`;
+}
+
+function templateTypeLabel(type) {
+  return type === "poll" ? "Poll" : "Quiz";
+}
+
 function renderLibrary() {
   const list = document.getElementById("quiz-list");
-  document.getElementById("quiz-list-empty").hidden = quizzes.length > 0;
+  const items = libraryFilter === "all"
+    ? quizzes
+    : quizzes.filter((q) => q.type === libraryFilter);
+  document.getElementById("quiz-list-empty").hidden = items.length > 0;
   list.innerHTML = "";
-  for (const quiz of quizzes) {
+  for (const quiz of items) {
+    const inUse = quiz.id === activeQuizId;
+    const startLocked = sessionActive && !inUse;
+    const lockTitle =
+      "A session is already live. Stop it before using this item.";
     const item = document.createElement("li");
     item.className = "quiz-item";
     const count = quiz.question_count;
     item.innerHTML = `
-      <span class="quiz-title">${escapeHtml(quiz.title)}</span>
-      <span class="quiz-count">${count} ${count === 1 ? "question" : "questions"}</span>
+      <span class="quiz-summary">
+        <span class="quiz-title">${escapeHtml(quiz.title)}</span>
+        <span class="quiz-meta">
+          <span class="quiz-badge">${escapeHtml(templateTypeLabel(quiz.type))}</span>
+          ${inUse ? '<span class="quiz-badge">Live now</span>' : ""}
+          <span class="quiz-count">${count} ${count === 1 ? "question" : "questions"}</span>
+          ${quiz.type === "quiz" ? `<span class="quiz-count">${escapeHtml(quizTimeLabel(quiz))}</span>` : ""}
+        </span>
+      </span>
       <span class="quiz-actions">
-        <button type="button" data-action="edit">Edit</button>
-        <button type="button" data-action="delete">Delete</button>
+        <button type="button" data-action="start" ${
+          startLocked ? `disabled title="${lockTitle}"` : ""
+        }>${inUse ? "Open session" : "Start"}</button>
+        <button type="button" data-action="edit" ${
+          inUse ? `disabled title="${lockTitle}"` : ""
+        }>Edit</button>
+        <button type="button" data-action="delete" ${
+          inUse ? `disabled title="${lockTitle}"` : ""
+        }>Delete</button>
       </span>`;
+    item
+      .querySelector('[data-action="start"]')
+      .addEventListener("click", () => selectQuizForSession(quiz));
     item
       .querySelector('[data-action="edit"]')
       .addEventListener("click", () => openEditor(quiz.id));
@@ -155,12 +352,39 @@ function renderLibrary() {
   }
 }
 
+async function selectQuizForSession(quiz) {
+  showTab("dashboard");
+  await loadSession();
+  if (quiz.type === "poll") {
+    await startSavedPoll(quiz);
+    return;
+  }
+  if (quiz.id !== activeQuizId) {
+    document.getElementById("session-quiz-select").value = String(quiz.id);
+    const btn = document.getElementById("start-session-button");
+    if (btn) btn.focus();
+  }
+}
+
+async function startSavedPoll(quiz) {
+  clearNotice();
+  try {
+    await postJson(`/api/admin/polls/${quiz.id}/start`, {});
+    await loadSession();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
 async function deleteQuiz(quiz) {
-  const confirmed = window.confirm(
-    `Delete "${quiz.title}" and all of its questions? This cannot be undone.`
-  );
+  const kind = quiz.type === "poll" ? "poll" : "quiz";
+  const confirmed = await askConfirm({
+    title: `Delete "${quiz.title}"?`,
+    message: "All of its questions will be removed. This cannot be undone.",
+    acceptLabel: `Delete ${kind}`,
+  });
   if (!confirmed) return;
-  showError("");
+  clearNotice();
   try {
     await requestJson("DELETE", `/api/admin/quizzes/${quiz.id}`, {});
     await loadLibrary();
@@ -169,49 +393,174 @@ async function deleteQuiz(quiz) {
   }
 }
 
-async function openEditor(quizId) {
-  showError("");
+async function openEditor(quizId, type = "quiz") {
+  clearNotice();
   editorErrors = {};
   try {
     if (quizId === null || quizId === undefined) {
       draft = {
         id: null,
+        type,
         title: "",
         time_limit_seconds: null,
-        questions: [newQuestion()],
+        questions: [newQuestion(type)],
       };
     } else {
       draft = await requestJson("GET", `/api/admin/quizzes/${quizId}`);
+      if (!draft.type) draft.type = "quiz";
     }
   } catch (err) {
     showError(err.message);
     return;
   }
+  draftDirty = false;
+  setQuizImportError("");
+  const kind = draft.type === "poll" ? "poll" : "quiz";
   document.getElementById("quiz-editor-heading").textContent = draft.id
-    ? "Edit quiz"
-    : "New quiz";
+    ? `Edit ${kind}`
+    : `New ${kind}`;
   renderEditor();
+  document.getElementById("quiz-title").focus();
 }
 
 function closeEditor() {
   draft = null;
+  draftDirty = false;
   editorErrors = {};
   document.getElementById("quiz-editor").hidden = true;
   document.getElementById("library-view").hidden = false;
 }
 
+async function requestCloseEditor() {
+  if (draftDirty) {
+    const kind = isPollDraft() ? "poll" : "quiz";
+    const discard = await askConfirm({
+      title: "Discard unsaved changes?",
+      message: `Your edits to this ${kind} have not been saved.`,
+      acceptLabel: "Discard changes",
+    });
+    if (!discard) return;
+  }
+  closeEditor();
+}
+
+function markDraftDirty() {
+  draftDirty = true;
+}
+
+function draftHasAuthoredQuestionContent() {
+  return draft.questions.some(
+    (question) =>
+      question.text.trim() ||
+      question.options.some((option) => option.text.trim())
+  );
+}
+
+function setQuizImportError(message) {
+  const element = document.getElementById("quiz-import-error");
+  if (!element) return;
+  element.textContent = message;
+  element.hidden = !message;
+}
+
+function showQuizImportErrors(errors) {
+  const element = document.getElementById("quiz-import-error");
+  if (!element) return;
+  const problems = Array.isArray(errors) ? errors : [];
+  if (!problems.length) {
+    setQuizImportError("Quiz import failed");
+    return;
+  }
+  element.textContent = "";
+  const heading = document.createElement("p");
+  heading.className = "import-errors-heading";
+  heading.textContent =
+    "Quiz import failed. Nothing was imported. Fix these problems and try again:";
+  const list = document.createElement("ul");
+  for (const error of problems) {
+    const item = document.createElement("li");
+    const row = Number.isInteger(error.row) ? error.row : null;
+    const message = String(error.message || "Invalid value");
+    item.textContent = row === null ? message : `Row ${row}: ${message}`;
+    list.appendChild(item);
+  }
+  element.appendChild(heading);
+  element.appendChild(list);
+  element.hidden = false;
+}
+
+function renderImportControls() {
+  const controls = document.getElementById("quiz-import-controls");
+  if (!controls || !draft) return;
+  controls.hidden = isPollDraft() || draft.id !== null;
+}
+
+async function importQuizCsv(file) {
+  if (!draft || !file) return;
+  clearNotice();
+  setQuizImportError("");
+  let csvText;
+  try {
+    csvText = await file.text();
+  } catch (err) {
+    setQuizImportError("Could not read that file. Choose a CSV file.");
+    return;
+  }
+  let preview;
+  try {
+    preview = await postJson("/api/admin/quizzes/import/preview", {
+      csv_text: csvText,
+    });
+  } catch (err) {
+    if (err.errors && err.errors.length) {
+      showQuizImportErrors(err.errors);
+    } else {
+      setQuizImportError(err.message || "Quiz import failed");
+    }
+    return;
+  }
+  if (draftHasAuthoredQuestionContent()) {
+    const replace = await askConfirm({
+      title: "Replace your questions?",
+      message:
+        "Importing this CSV will replace the questions already in the editor.",
+      acceptLabel: "Replace questions",
+    });
+    if (!replace) return;
+  }
+  draft.questions = preview.questions.map((question) => ({
+    id: null,
+    text: question.text,
+    options: question.options.map((option) => ({
+      text: option.text,
+      correct: !!option.correct,
+    })),
+  }));
+  editorErrors = {};
+  markDraftDirty();
+  renderEditor("questions[0].text");
+}
+
+function downloadQuizCsvTemplate() {
+  const link = document.createElement("a");
+  link.href = "/api/admin/quizzes/import/template";
+  link.download = "quiz-csv-template.csv";
+  link.click();
+}
+
 function optionHtml(questionIndex, option, optionIndex, optionCount) {
   const field = `questions[${questionIndex}].options[${optionIndex}].text`;
+  const poll = isPollDraft();
   return `
-    <div class="option">
-      <label class="option-correct">
+    <div class="option${poll ? " option-poll" : ""}">
+      ${poll ? "" : `<label class="option-correct">
         <input type="radio" name="correct-option-${questionIndex}"
                data-action="mark-correct"
                data-question-index="${questionIndex}"
                data-option-index="${optionIndex}"
                ${option.correct ? "checked" : ""}>
         <span>Correct</span>
-      </label>
+      </label>`}
       <input data-field="${field}" value="${escapeHtml(option.text)}"
              placeholder="Option ${optionIndex + 1}" autocomplete="off">
       <button type="button" data-action="remove-option"
@@ -229,6 +578,9 @@ function questionHtml(question, questionIndex) {
       optionHtml(questionIndex, option, optionIndex, optionCount)
     )
     .join("");
+  const legend = isPollDraft()
+    ? "Answer options"
+    : "Answer options - mark the one correct answer";
   return `
     <li class="question">
       <div class="row-between">
@@ -250,7 +602,7 @@ function questionHtml(question, questionIndex) {
       </label>
       <p class="field-error" data-error-for="questions[${questionIndex}].text" hidden></p>
       <fieldset class="options">
-        <legend>Answer options — mark the one correct answer</legend>
+        <legend>${legend}</legend>
         ${options}
         <button type="button" data-action="add-option"
                 data-question-index="${questionIndex}"
@@ -275,18 +627,37 @@ function renderEditorErrors() {
     : "";
 }
 
-function renderEditor() {
+function renderEditor(focusField) {
   document.getElementById("library-view").hidden = true;
   document.getElementById("quiz-editor").hidden = false;
   document.getElementById("quiz-title").value = draft.title;
+  const poll = isPollDraft();
+  const timeField = document.getElementById("quiz-time-limit-field");
+  const timeError = document.getElementById("quiz-time-limit-error");
+  if (timeField) timeField.hidden = poll;
+  if (timeError) timeError.hidden = poll || !editorErrors["time_limit_seconds"];
   document.getElementById("quiz-time-limit").value =
     draft.time_limit_seconds === null || draft.time_limit_seconds === undefined
       ? ""
       : String(Math.round(draft.time_limit_seconds / 60));
+  const previewBtn = document.getElementById("preview-quiz-button");
+  if (previewBtn) previewBtn.hidden = poll;
+  renderImportControls();
+  const startPollBtn = document.getElementById("start-draft-poll-button");
+  if (startPollBtn) startPollBtn.hidden = !poll || draft.id !== null;
+  const saveBtn = document.getElementById("save-quiz-button");
+  if (saveBtn) saveBtn.textContent = poll ? "Save poll" : "Save quiz";
   document.getElementById("question-list").innerHTML = draft.questions
     .map(questionHtml)
     .join("");
   renderEditorErrors();
+  if (focusField) {
+    const target = document.querySelector(`[data-field="${focusField}"]`);
+    if (target) {
+      target.focus();
+      target.scrollIntoView({ block: "nearest" });
+    }
+  }
 }
 
 function setDraftValue(field, value) {
@@ -312,30 +683,39 @@ function setDraftValue(field, value) {
 }
 
 function quizPayload() {
+  const poll = isPollDraft();
   return {
     title: draft.title,
-    time_limit_seconds: draft.time_limit_seconds,
+    type: draftType(),
+    time_limit_seconds: poll ? null : draft.time_limit_seconds,
     questions: draft.questions.map((question) => ({
       ...(question.id === null ? {} : { id: question.id }),
       text: question.text,
-      options: question.options.map((option) => ({
-        text: option.text,
-        correct: option.correct,
-      })),
+      options: question.options.map((option) => (
+        poll ? { text: option.text } : { text: option.text, correct: !!option.correct }
+      )),
     })),
   };
 }
 
-async function saveQuiz() {
-  showError("");
+async function saveQuiz({ close = true, preview = false } = {}) {
+  clearNotice();
   try {
-    if (draft.id === null || draft.id === undefined) {
-      await postJson("/api/admin/quizzes", quizPayload());
-    } else {
-      await requestJson("PUT", `/api/admin/quizzes/${draft.id}`, quizPayload());
-    }
-    closeEditor();
+    const saved =
+      draft.id === null || draft.id === undefined
+        ? await postJson("/api/admin/quizzes", quizPayload())
+        : await requestJson("PUT", `/api/admin/quizzes/${draft.id}`, quizPayload());
+    draft.id = saved.id;
+    draftDirty = false;
+    editorErrors = {};
+    renderEditorErrors();
+    renderImportControls();
     await loadLibrary();
+    if (preview) {
+      window.open(`/?preview=${draft.id}`, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (close) closeEditor();
   } catch (err) {
     editorErrors = {};
     if (err.errors && err.errors.length) {
@@ -349,14 +729,33 @@ async function saveQuiz() {
   }
 }
 
-async function previewDraft() {
-  if (!draft || draft.id === null || draft.id === undefined) {
-    showError("Save the quiz once before previewing it.");
-    return;
+function previewDraft() {
+  if (!draft) return;
+  saveQuiz({ close: false, preview: true });
+}
+
+async function startDraftPoll() {
+  if (!draft || !isPollDraft()) return;
+  clearNotice();
+  try {
+    await postJson("/api/admin/polls/start", quizPayload());
+    draftDirty = false;
+    closeEditor();
+    showTab("dashboard");
+    await loadLibrary();
+    await loadSession();
+    await loadLiveResults();
+  } catch (err) {
+    editorErrors = {};
+    if (err.errors && err.errors.length) {
+      for (const error of err.errors) {
+        editorErrors[error.field] = error.message;
+      }
+      renderEditor();
+    } else {
+      showError(err.message);
+    }
   }
-  showError("");
-  const previewUrl = `/?preview=${draft.id}`;
-  window.open(previewUrl, "_blank", "noopener,noreferrer");
 }
 
 function handleEditorClick(event) {
@@ -366,46 +765,72 @@ function handleEditorClick(event) {
   const questionIndex = Number(button.dataset.questionIndex);
   const optionIndex = Number(button.dataset.optionIndex);
   const question = draft.questions[questionIndex];
+  let focusField = null;
   if (action === "move-up" && questionIndex > 0) {
     draft.questions[questionIndex] = draft.questions[questionIndex - 1];
     draft.questions[questionIndex - 1] = question;
+    focusField = `questions[${questionIndex - 1}].text`;
   } else if (action === "move-down" && questionIndex < draft.questions.length - 1) {
     draft.questions[questionIndex] = draft.questions[questionIndex + 1];
     draft.questions[questionIndex + 1] = question;
+    focusField = `questions[${questionIndex + 1}].text`;
   } else if (action === "remove-question") {
     draft.questions.splice(questionIndex, 1);
+    focusField = draft.questions.length
+      ? `questions[${Math.min(questionIndex, draft.questions.length - 1)}].text`
+      : "title";
   } else if (action === "add-option") {
     question.options.push({
       text: "",
-      correct: !question.options.some((option) => option.correct),
+      correct: isPollDraft()
+        ? false
+        : !question.options.some((option) => option.correct),
     });
+    focusField = `questions[${questionIndex}].options[${
+      question.options.length - 1
+    }].text`;
   } else if (action === "remove-option") {
     const [removed] = question.options.splice(optionIndex, 1);
     if (removed.correct && question.options.length > 0) {
       question.options[0].correct = true;
     }
+    focusField = `questions[${questionIndex}].options[${Math.max(
+      0,
+      optionIndex - 1
+    )}].text`;
   } else {
     return;
   }
-  renderEditor();
+  markDraftDirty();
+  renderEditor(focusField);
 }
 
 function renderSessionPicker() {
   const select = document.getElementById("session-quiz-select");
+  const previous = select.value;
   select.innerHTML = "";
-  for (const quiz of quizzes) {
+  const startable = quizzes.filter((quiz) => quiz.type !== "poll");
+  for (const quiz of startable) {
     const option = document.createElement("option");
     option.value = String(quiz.id);
     option.textContent = quiz.title;
     select.appendChild(option);
   }
-  const empty = quizzes.length === 0;
+  if (previous && startable.some((quiz) => String(quiz.id) === previous)) {
+    select.value = previous;
+  }
+  const empty = startable.length === 0;
   document.getElementById("session-no-quizzes").hidden = !empty;
   document.getElementById("start-session-button").disabled = empty;
 }
 
 function renderSession(data) {
+  stopSessionCountdown();
   const active = data.session !== null;
+  const nextQuizId = active ? data.session.quiz_id : null;
+  const changed = nextQuizId !== activeQuizId;
+  activeQuizId = nextQuizId;
+  sessionActive = active;
   document.getElementById("session-idle").hidden = active;
   document.getElementById("session-live").hidden = !active;
   document.getElementById("session-live-controls").hidden = !active;
@@ -416,8 +841,61 @@ function renderSession(data) {
     document.getElementById("session-qr").innerHTML = data.qr_svg;
     document.getElementById("session-qr-large").innerHTML = data.qr_svg;
     document.getElementById("session-qr-dialog-url").textContent = data.join_url;
+    const rosterTotal = data.session.roster_count || 0;
+    document.getElementById("session-count-total").textContent = rosterTotal
+      ? `of ${rosterTotal} on the roster`
+      : "";
+    startSessionCountdown(
+      data.session.started_at,
+      data.session.time_limit_seconds
+    );
   }
   renderSessionPicker();
+  if (changed) renderLibrary();
+}
+
+function stopSessionCountdown() {
+  if (sessionCountdownTimer !== null) {
+    clearInterval(sessionCountdownTimer);
+    sessionCountdownTimer = null;
+  }
+  const timer = document.getElementById("session-timer");
+  if (timer) timer.hidden = true;
+}
+
+function formatRemaining(ms) {
+  const totalSeconds = Math.ceil(ms / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const mm = String(minutes).padStart(hours ? 2 : 1, "0");
+  const ss = String(seconds).padStart(2, "0");
+  return hours ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function startSessionCountdown(startedAt, timeLimitSeconds) {
+  stopSessionCountdown();
+  if (!timeLimitSeconds) return;
+  const deadline = Date.parse(startedAt) + timeLimitSeconds * 1000;
+  if (Number.isNaN(deadline)) return;
+  const timer = document.getElementById("session-timer");
+  const value = document.getElementById("session-timer-value");
+
+  function render() {
+    const remaining = deadline - Date.now();
+    timer.classList.toggle("urgent", remaining > 0 && remaining <= 60000);
+    if (remaining <= 0) {
+      value.textContent = "0:00";
+      clearInterval(sessionCountdownTimer);
+      sessionCountdownTimer = null;
+      return;
+    }
+    value.textContent = formatRemaining(remaining);
+  }
+
+  timer.hidden = false;
+  render();
+  sessionCountdownTimer = setInterval(render, 1000);
 }
 
 async function loadSession() {
@@ -449,11 +927,14 @@ function renderAccuracyChart(stats) {
       percent === null ? "accuracy-item accuracy-unanswered" : "accuracy-item";
     item.title = entry.text;
     item.innerHTML = `
-      <span class="accuracy-label">Q${index + 1}</span>
+      <span class="accuracy-top">
+        <span class="accuracy-label">Q${index + 1}</span>
+        <span class="accuracy-question">${escapeHtml(entry.text)}</span>
+        <span class="accuracy-value">${escapeHtml(summary)}</span>
+      </span>
       <span class="accuracy-bar" aria-hidden="true">
         <span class="accuracy-fill"></span>
-      </span>
-      <span class="accuracy-value">${escapeHtml(summary)}</span>`;
+      </span>`;
     const fill = item.querySelector(".accuracy-fill");
     const target = (percent || 0) / 100;
     const previous = lastAccuracyScale[index];
@@ -527,11 +1008,12 @@ function renderDrilldown(data) {
       <ul class="drilldown-options">${options}</ul>`;
     list.appendChild(item);
   });
-  document.getElementById("drilldown").hidden = false;
+  const dialog = document.getElementById("drilldown");
+  if (!dialog.open) dialog.showModal();
 }
 
 async function openDrilldown(participantId) {
-  showError("");
+  clearNotice();
   try {
     const data = await requestJson("GET", drilldownUrl(participantId));
     renderDrilldown(data);
@@ -541,19 +1023,207 @@ async function openDrilldown(participantId) {
 }
 
 function closeDrilldown() {
-  document.getElementById("drilldown").hidden = true;
+  const dialog = document.getElementById("drilldown");
+  if (dialog.open) dialog.close();
+}
+
+function filteredRoster(roster) {
+  return rosterFilter === "all"
+    ? roster
+    : roster.filter((entry) => entry.status === rosterFilter);
+}
+
+function renderFilterCounts(roster) {
+  const counts = { all: roster.length };
+  for (const filter of ROSTER_FILTERS) {
+    if (filter !== "all") counts[filter] = 0;
+  }
+  for (const entry of roster) {
+    if (counts[entry.status] !== undefined) counts[entry.status] += 1;
+  }
+  for (const filter of ROSTER_FILTERS) {
+    document.getElementById(`filter-count-${filter}`).textContent = String(
+      counts[filter]
+    );
+  }
+  for (const button of document.querySelectorAll("#roster-filters .filter-chip")) {
+    const active = button.dataset.filter === rosterFilter;
+    button.classList.toggle("filter-chip-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+}
+
+function renderPollResults(data) {
+  const tally = data.tally || [];
+  const container = document.getElementById("poll-live-tally");
+  container.innerHTML = "";
+  if (tally.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No poll questions to show.";
+    container.appendChild(empty);
+  }
+  for (const [index, question] of tally.entries()) {
+    const block = document.createElement("section");
+    block.className = "poll-live-question";
+    const rows = question.options
+      .map((option) => {
+        const share = question.total
+          ? Math.round((option.count / question.total) * 100)
+          : 0;
+        return `
+          <li class="poll-result-row">
+            <span class="poll-result-label">${escapeHtml(option.text)}</span>
+            <span class="poll-result-bar" aria-hidden="true">
+              <span class="poll-result-fill" style="width:${share}%"></span>
+            </span>
+            <strong class="poll-result-count">${escapeHtml(option.count)}</strong>
+          </li>`;
+      })
+      .join("");
+    block.innerHTML = `
+      <h4 class="question-heading">Question ${index + 1}</h4>
+      <p>${escapeHtml(question.text)}</p>
+      <ul class="poll-result-list">${rows}</ul>
+      <p class="muted">${question.total} ${question.total === 1 ? "vote" : "votes"}</p>`;
+    container.appendChild(block);
+  }
+  const totalVotes = tally.reduce((sum, question) => sum + question.total, 0);
+  document.getElementById("poll-results-status").textContent =
+    `${data.vote_count} ${data.vote_count === 1 ? "voter" : "voters"} · ` +
+    `${totalVotes} ${totalVotes === 1 ? "vote" : "votes"} · ` +
+    `results ${data.results_visible ? "visible to students" : "hidden from students"}`;
+  const toggle = document.getElementById("toggle-poll-results");
+  toggle.textContent = data.results_visible ? "Hide results" : "Reveal results";
+  toggle.hidden = data.session.status !== "active" || reviewSession !== null;
+}
+
+function renderQnaResults(data) {
+  const submissions = data.submissions || [];
+  const controlsActive =
+    data.session.status === "active" && reviewSession === null;
+  const open = data.submissions_open !== false;
+  document.getElementById("qna-results-status").textContent =
+    `${submissions.length} ${submissions.length === 1 ? "question" : "questions"} received` +
+    (controlsActive ? ` · submissions ${open ? "open" : "closed"}` : "");
+  const toggle = document.getElementById("toggle-qna-submissions");
+  toggle.textContent = open ? "Close submissions" : "Reopen submissions";
+  toggle.hidden = !controlsActive;
+  document.getElementById("qna-empty").hidden = submissions.length > 0;
+  const list = document.getElementById("qna-submission-list");
+  list.innerHTML = "";
+  for (const submission of submissions) {
+    const item = document.createElement("li");
+    item.className = "qna-live-item";
+    if (submission.answered) item.classList.add("is-answered");
+    const name = submission.name
+      ? `<p class="qna-live-name">${escapeHtml(submission.name)}</p>`
+      : '<p class="qna-live-name muted">Anonymous</p>';
+    const badges =
+      (submission.answered
+        ? '<span class="result-badge result-badge-correct">Answered</span>'
+        : "") +
+      (submission.blocked
+        ? '<span class="result-badge result-badge-wrong">Device blocked</span>'
+        : "");
+    const likeCount = Number(submission.like_count || 0);
+    const actions = controlsActive
+      ? `<div class="qna-live-actions">
+          <button type="button" data-qna-action="answered">
+            ${submission.answered ? "Unmark answered" : "Mark answered"}
+          </button>
+          <button type="button" data-qna-action="block" ${submission.blocked ? "disabled" : ""}>
+            Block device
+          </button>
+          <button type="button" class="danger" data-qna-action="delete">Delete</button>
+        </div>`
+      : "";
+    item.innerHTML = `
+      <div class="qna-live-meta">
+        <span>Device ${escapeHtml(submission.device_reference)} ${badges}</span>
+        <span>${escapeHtml(formatTimestamp(submission.submitted_at))}</span>
+      </div>
+      <p class="qna-live-text">${escapeHtml(submission.text)}</p>
+      ${name}
+      <p class="muted qna-like-count">${likeCount} ${likeCount === 1 ? "like" : "likes"}</p>
+      ${actions}`;
+    if (controlsActive) wireQnaSubmissionActions(item, submission);
+    list.appendChild(item);
+  }
+}
+
+async function qnaControl(method, url, body) {
+  clearNotice();
+  try {
+    const data = await requestJson(method, url, body);
+    lastDashboard = data;
+    renderLiveResults(data);
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+function wireQnaSubmissionActions(item, submission) {
+  for (const button of item.querySelectorAll("[data-qna-action]")) {
+    button.addEventListener("click", async () => {
+      const action = button.dataset.qnaAction;
+      const base = `/api/admin/qna/submissions/${submission.id}`;
+      if (action === "answered") {
+        await qnaControl("POST", `${base}/answered`, {
+          answered: !submission.answered,
+        });
+        return;
+      }
+      if (action === "block") {
+        const confirmed = await askConfirm({
+          title: `Block device ${submission.device_reference}?`,
+          message:
+            "That device cannot send more questions in this Q&A. The block " +
+            "ends with this run: a device reference is a browser cookie, not " +
+            "an identity.",
+          acceptLabel: "Block device",
+        });
+        if (!confirmed) return;
+        await qnaControl("POST", `${base}/block`);
+        return;
+      }
+      if (action === "delete") {
+        const confirmed = await askConfirm({
+          title: "Delete this question?",
+          message:
+            "It will be removed from the board and from this run's transcript.",
+          acceptLabel: "Delete question",
+        });
+        if (!confirmed) return;
+        await qnaControl("DELETE", base);
+      }
+    });
+  }
 }
 
 function renderLiveResults(data) {
   const active = data.session !== null;
   document.getElementById("live-results").hidden = !active;
-  document.getElementById("dashboard-empty").hidden = active;
+  const dashboardEmpty = document.getElementById("dashboard-empty");
+  if (dashboardEmpty) dashboardEmpty.hidden = active;
   document.getElementById("dashboard-live-status").hidden =
     !active || reviewSession !== null;
+  const idle = document.getElementById("session-idle");
+  const liveView = document.getElementById("session-live");
+  if (reviewSession !== null) {
+    if (idle) idle.hidden = true;
+    if (liveView) liveView.hidden = true;
+  }
   if (!active) {
     document.getElementById("dashboard-title").textContent = "Classroom dashboard";
     document.getElementById("dashboard-meta").hidden = true;
+    document.getElementById("poll-results").hidden = true;
+    document.getElementById("qna-results").hidden = true;
+    document.getElementById("quiz-results").hidden = false;
+    document.getElementById("session-participation").hidden = false;
+    rosterFilter = "all";
     closeDrilldown();
+    if (reviewSession === null) loadSession();
     return;
   }
 
@@ -562,13 +1232,32 @@ function renderLiveResults(data) {
   meta.hidden = reviewSession === null;
   if (reviewSession !== null) {
     meta.textContent =
-      `Started ${reviewSession.started_at} · Ended ${reviewSession.ended_at || "—"} · ` +
+      `Started ${formatTimestamp(reviewSession.started_at)} · Ended ` +
+      `${formatTimestamp(reviewSession.ended_at)} · ` +
       `${reviewSession.participant_count} ${reviewSession.participant_count === 1 ? "student" : "students"}`;
+  }
+
+  const isPoll = data.session.type === "poll";
+  const isQna = data.session.type === "qna";
+  document.getElementById("poll-results").hidden = !isPoll;
+  document.getElementById("qna-results").hidden = !isQna;
+  document.getElementById("quiz-results").hidden = isPoll || isQna;
+  document.getElementById("session-participation").hidden = isPoll || isQna;
+  if (isPoll) {
+    renderPollResults(data);
+    return;
+  }
+  if (isQna) {
+    renderQnaResults(data);
+    return;
   }
 
   const questionCount = data.accuracy.length;
   const participantCount = data.roster.length;
   const submittedCount = data.leaderboard.length;
+  const notStartedCount = data.roster.filter(
+    (entry) => entry.status === "joined"
+  ).length;
   const inProgressCount = data.roster.filter(
     (entry) => entry.status === "in_progress"
   ).length;
@@ -588,14 +1277,36 @@ function renderLiveResults(data) {
     ? data.leaderboard.reduce((total, entry) => total + entry.score, 0) /
       submittedCount
     : null;
+  const rosterTotal = data.session.roster_count || participantCount;
 
   document.getElementById("metric-participants").textContent = String(participantCount);
+  document.getElementById("metric-roster-total").textContent = `of ${rosterTotal}`;
+  document.getElementById("metric-not-started").textContent = String(notStartedCount);
   document.getElementById("metric-submitted").textContent = String(submittedCount);
   document.getElementById("metric-in-progress").textContent = String(inProgressCount);
   document.getElementById("metric-average-score").textContent =
     averageScore === null
       ? "—"
       : `${averageScore.toFixed(1)} / ${questionCount}`;
+
+  document.getElementById("session-count-joined").textContent = String(participantCount);
+  document.getElementById("session-count-in-progress").textContent =
+    String(inProgressCount);
+  document.getElementById("session-count-submitted").textContent =
+    String(submittedCount);
+  document.getElementById("session-count-total").textContent = rosterTotal
+    ? `of ${rosterTotal} on the roster`
+    : "";
+  const submittedShare = participantCount
+    ? (submittedCount / participantCount) * 100
+    : 0;
+  const progressFill = document.getElementById("session-progress-fill");
+  progressFill.style.transform = `scaleX(${submittedShare / 100})`;
+  progressFill.parentElement.setAttribute(
+    "aria-label",
+    `${submittedCount} of ${participantCount} joined students have submitted`
+  );
+
   document.getElementById("outcomes-correct").textContent = String(correctCount);
   document.getElementById("outcomes-incorrect").textContent = String(incorrectCount);
   document.getElementById("outcomes-unanswered").textContent = String(unansweredCount);
@@ -608,27 +1319,32 @@ function renderLiveResults(data) {
     : 0;
   const outcomesChart = document.getElementById("outcomes-chart");
   outcomesChart.style.background = responseTotal
-    ? `conic-gradient(#2a6b53 0 ${correctEnd}%, #b05d4d ${correctEnd}% ${incorrectEnd}%, #d6e0dd ${incorrectEnd}% 100%)`
-    : "conic-gradient(#d6e0dd 0 100%)";
+    ? `conic-gradient(#17795e 0 ${correctEnd}%, #b42318 ${correctEnd}% ${incorrectEnd}%, #c3d3e5 ${incorrectEnd}% 100%)`
+    : "conic-gradient(#c3d3e5 0 100%)";
   outcomesChart.setAttribute(
     "aria-label",
     `Answer outcomes: ${correctCount} correct, ${incorrectCount} incorrect, ${unansweredCount} unanswered`
   );
 
   renderAccuracyChart(data.accuracy);
+  renderFilterCounts(data.roster);
 
+  const shown = filteredRoster(data.roster);
   const rosterBody = document.getElementById("roster-body");
   rosterBody.innerHTML = "";
-  document.getElementById("roster-empty").hidden = data.roster.length > 0;
-  document.getElementById("roster-table").hidden = data.roster.length === 0;
-  for (const entry of data.roster) {
+  document.getElementById("roster-empty").hidden = shown.length > 0;
+  document.getElementById("roster-table").hidden = shown.length === 0;
+  document.getElementById("roster-empty").textContent = data.roster.length
+    ? "No students match this filter."
+    : "No participants yet.";
+  for (const entry of shown) {
     const row = document.createElement("tr");
     const label = STATUS_LABELS[entry.status] || entry.status;
     const score = entry.score === null ? "—" : String(entry.score);
     row.innerHTML = `
       <td>${escapeHtml(entry.student_id)}</td>
       <td>${escapeHtml(entry.name)}</td>
-      <td>${escapeHtml(entry.joined_at)}</td>
+      <td>${escapeHtml(formatTimestamp(entry.joined_at))}</td>
       <td>${escapeHtml(label)}</td>
       <td>${escapeHtml(score)}</td>`;
     wireParticipantRow(row, entry.id);
@@ -648,7 +1364,7 @@ function renderLiveResults(data) {
       <td>${escapeHtml(entry.student_id)}</td>
       <td>${escapeHtml(entry.name)}</td>
       <td>${escapeHtml(entry.score)}</td>
-      <td>${escapeHtml(entry.submitted_at)}</td>`;
+      <td>${escapeHtml(formatTimestamp(entry.submitted_at))}</td>`;
     wireParticipantRow(row, entry.id);
     boardBody.appendChild(row);
   }
@@ -657,6 +1373,7 @@ function renderLiveResults(data) {
 async function loadLiveResults() {
   try {
     const data = await requestJson("GET", dashboardUrl());
+    lastDashboard = data;
     renderLiveResults(data);
   } catch (err) {
     // Polling keeps the last good snapshot on a transient failure.
@@ -675,9 +1392,129 @@ function stopLivePolling() {
   liveTimer = null;
 }
 
+function formatBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return "";
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = n / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+async function loadFileLimit() {
+  const el = document.getElementById("file-upload-limit");
+  if (!el) return;
+  try {
+    const data = await requestJson("GET", "/api/admin/files/limit");
+    el.textContent = `Maximum ${data.max_mb} MB per file.`;
+  } catch (err) {
+    el.textContent = "Upload limit unavailable.";
+  }
+}
+
+async function loadFiles() {
+  try {
+    await loadFileLimit();
+    const data = await requestJson("GET", "/api/admin/files");
+    renderFiles(data);
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+function renderFiles(files) {
+  const body = document.getElementById("files-body");
+  const empty = document.getElementById("files-empty");
+  const table = document.getElementById("files-table");
+  if (!body) return;
+  body.innerHTML = "";
+  const has = Array.isArray(files) && files.length > 0;
+  if (empty) empty.hidden = has;
+  if (table) table.hidden = !has;
+  for (const file of files) {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${escapeHtml(file.title || "")}</td>
+      <td>${escapeHtml(file.description || "")}</td>
+      <td>${escapeHtml(formatBytes(file.size_bytes))}</td>
+      <td>${escapeHtml(formatTimestamp(file.uploaded_at))}</td>
+      <td class="file-actions">
+        <a href="${escapeHtml(file.download_url)}" download>Download</a>
+        <button type="button" class="danger" data-file-delete="${file.id}">Delete</button>
+      </td>`;
+    const del = row.querySelector("[data-file-delete]");
+    del.addEventListener("click", () => deleteFile(file));
+    body.appendChild(row);
+  }
+}
+
+async function deleteFile(file) {
+  const confirmed = await askConfirm({
+    title: `Delete "${file.title || file.original_name || "this file"}"?`,
+    message: "Students will no longer be able to download it. This cannot be undone.",
+    acceptLabel: "Delete file",
+  });
+  if (!confirmed) return;
+  clearNotice();
+  try {
+    await requestJson("DELETE", `/api/admin/files/${file.id}`, {});
+    await loadFiles();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function uploadFile(event) {
+  event.preventDefault();
+  clearNotice();
+  const errorEl = document.getElementById("file-upload-error");
+  const button = document.getElementById("file-upload-button");
+  const input = document.getElementById("file-input");
+  const title = document.getElementById("file-title");
+  const description = document.getElementById("file-description");
+  if (errorEl) { errorEl.hidden = true; errorEl.textContent = ""; }
+  if (!input || !input.files || !input.files[0]) {
+    if (errorEl) { errorEl.textContent = "Choose a file to upload."; errorEl.hidden = false; }
+    return;
+  }
+  const formData = new FormData();
+  formData.append("file", input.files[0]);
+  if (title && title.value.trim()) formData.append("title", title.value.trim());
+  if (description && description.value.trim()) formData.append("description", description.value.trim());
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/api/admin/files", { method: "POST", body: formData });
+    if (!response.ok) {
+      let detail = "Upload failed.";
+      try {
+        const body = await response.json();
+        detail = typeof body.detail === "string" ? body.detail : (body.detail?.message || detail);
+      } catch (_e) {}
+      throw new Error(detail);
+    }
+    input.value = "";
+    if (title) title.value = "";
+    if (description) description.value = "";
+    await loadFiles();
+    showSuccess("File uploaded.");
+  } catch (err) {
+    if (errorEl) { errorEl.textContent = err.message; errorEl.hidden = false; }
+    else showError(err.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 async function loadHistory() {
   try {
-    const data = await requestJson("GET", "/api/admin/sessions/history");
+    const suffix = historyFilter === "all" ? "" : `?type=${encodeURIComponent(historyFilter)}`;
+    const data = await requestJson("GET", `/api/admin/sessions/history${suffix}`);
     renderHistory(data);
   } catch (err) {
     showError(err.message);
@@ -692,6 +1529,7 @@ function renderHistory(sessions) {
   for (const session of sessions) {
     const row = document.createElement("tr");
     const status = session.status === "active" ? "Active" : "Ended";
+    const typeLabel = session.type === "qna" ? "Q&A" : session.type === "poll" ? "Poll" : "Quiz";
     const download = document.createElement("a");
     download.href = `/api/admin/sessions/${session.id}/export.csv`;
     download.download = "";
@@ -703,11 +1541,13 @@ function renderHistory(sessions) {
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.textContent = "Delete";
+    deleteButton.disabled = session.status !== "ended";
     deleteButton.addEventListener("click", () => deleteHistorySession(session));
     row.innerHTML = `
       <td>${escapeHtml(session.title)}</td>
-      <td>${escapeHtml(session.started_at)}</td>
-      <td>${escapeHtml(session.ended_at || "—")}</td>
+      <td><span class="activity-type-badge">${escapeHtml(typeLabel)}</span></td>
+      <td>${escapeHtml(formatTimestamp(session.started_at))}</td>
+      <td>${escapeHtml(formatTimestamp(session.ended_at))}</td>
       <td>${escapeHtml(session.participant_count)}</td>
       <td>${escapeHtml(status)}</td>`;
     const actions = document.createElement("td");
@@ -719,11 +1559,12 @@ function renderHistory(sessions) {
 }
 
 async function openHistorySession(session) {
-  showError("");
+  clearNotice();
   reviewSession = session;
   stopLivePolling();
   try {
     const data = await requestJson("GET", dashboardUrl());
+    lastDashboard = data;
     renderLiveResults(data);
     showTab("dashboard");
   } catch (err) {
@@ -740,12 +1581,15 @@ function closeReview() {
 }
 
 async function deleteHistorySession(session) {
-  const confirmed = window.confirm(
-    `Delete the "${session.title}" session from ${session.started_at} and all ` +
-      "of its results? This cannot be undone."
-  );
+  const confirmed = await askConfirm({
+    title: `Delete the "${session.title}" session?`,
+    message: `Results from ${formatTimestamp(
+      session.started_at
+    )} will be removed. This cannot be undone.`,
+    acceptLabel: "Delete session",
+  });
   if (!confirmed) return;
-  showError("");
+  clearNotice();
   try {
     await requestJson("DELETE", `/api/admin/sessions/${session.id}`, {});
     if (reviewSession !== null && reviewSession.id === session.id) {
@@ -757,25 +1601,122 @@ async function deleteHistorySession(session) {
   }
 }
 
-async function startSession() {
-  showError("");
-  const quizId = Number(document.getElementById("session-quiz-select").value);
+function setRosterNote(text, tone) {
+  const note = document.getElementById("roster-file-note");
+  note.textContent = text;
+  note.classList.toggle("field-note-error", tone === "error");
+}
+
+function setSessionStartError(message) {
+  const element = document.getElementById("session-start-error");
+  element.textContent = message || "";
+  element.hidden = !message;
+}
+
+function storeRoster(text) {
+  lastRosterText = text;
   try {
-    await postJson("/api/admin/sessions", { quiz_id: quizId });
+    localStorage.setItem(ROSTER_STORAGE_KEY, text);
+  } catch (err) {
+    // The browser may refuse storage; the roster still works for this session.
+  }
+  showLastRosterOption();
+}
+
+function readStoredRoster() {
+  try {
+    return localStorage.getItem(ROSTER_STORAGE_KEY);
+  } catch (err) {
+    return null;
+  }
+}
+
+function showLastRosterOption() {
+  if (lastRosterText === null) lastRosterText = readStoredRoster();
+  document.getElementById("use-last-roster-button").hidden = !lastRosterText;
+}
+
+async function startSession() {
+  clearNotice();
+  setSessionStartError("");
+  const quizId = Number(document.getElementById("session-quiz-select").value);
+  let csvText = pendingRosterText;
+  if (!csvText) {
+    const file = document.getElementById("session-roster-file").files[0];
+    if (!file) {
+      setSessionStartError(
+        "Choose a CSV of student IDs, or select the last roster."
+      );
+      return;
+    }
+    try {
+      csvText = await file.text();
+    } catch (err) {
+      setSessionStartError("Could not read that file. Choose a CSV of student IDs.");
+      return;
+    }
+  }
+  if (rosterIdCount(csvText) === 0) {
+    setSessionStartError(
+      "That list has no student IDs. Use one ID per row, with an optional header."
+    );
+    return;
+  }
+  try {
+    await postJson("/api/admin/sessions", { quiz_id: quizId, csv_text: csvText });
+    storeRoster(csvText);
+    pendingRosterText = null;
+    document.getElementById("session-roster-file").value = "";
+    setRosterNote(DEFAULT_ROSTER_NOTE);
     await loadSession();
     document.getElementById("session-qr-dialog").showModal();
     await loadLiveResults();
   } catch (err) {
-    showError(err.message);
+    if (err.errors && err.errors.length) {
+      setSessionStartError(err.errors.map((error) => error.message).join(" "));
+    } else {
+      setSessionStartError(err.message);
+    }
+  }
+}
+
+async function startQna() {
+  const error = document.getElementById("qna-start-error");
+  error.hidden = true;
+  error.textContent = "";
+  clearNotice();
+  const title = document.getElementById("qna-title-input").value;
+  try {
+    await postJson("/api/admin/qna/start", { title });
+    document.getElementById("qna-title-input").value = "";
+    showTab("dashboard");
+    await loadLibrary();
+    await loadSession();
+    await loadLiveResults();
+  } catch (err) {
+    error.textContent = err.message;
+    error.hidden = false;
   }
 }
 
 async function stopSession() {
-  const confirmed = window.confirm(
-    "Stop this session? Students who have not submitted will see that the session ended."
-  );
+  const isPoll = lastDashboard !== null && lastDashboard.type === "poll";
+  const isQna = lastDashboard !== null && lastDashboard.type === "qna";
+  const confirmed = await askConfirm({
+    title: isPoll
+      ? "Stop this poll?"
+      : isQna
+        ? "Stop this Q&A?"
+        : "Stop this session?",
+    message: isPoll
+      ? "Voting will close. The final tally stays visible to students."
+      : isQna
+        ? "Submissions will close. The questions stay in history."
+        : "Students who have not submitted will see that the session has ended.",
+    acceptLabel: isPoll ? "Stop poll" : isQna ? "Stop Q&A" : "Stop session",
+  });
   if (!confirmed) return;
-  showError("");
+  clearNotice();
   try {
     await postJson("/api/admin/sessions/stop", {});
     await loadSession();
@@ -791,6 +1732,7 @@ async function showDashboardIfLoggedIn() {
   const data = await response.json();
   document.getElementById("whoami").textContent = data.username;
   show("dashboard");
+  showLastRosterOption();
   await loadLibrary();
   await loadSession();
   startLivePolling();
@@ -801,7 +1743,8 @@ async function showDashboardIfLoggedIn() {
 }
 
 async function boot() {
-  showError("");
+  clearNotice();
+  showLastRosterOption();
   const state = await (await fetch("/api/admin/setup-state")).json();
   if (!state.setup_complete) {
     show("setup");
@@ -816,39 +1759,106 @@ wireForm("login-form", "/api/admin/login", showDashboardIfLoggedIn);
 
 wireForm("change-password-form", "/api/admin/change-password", () => {
   stopLivePolling();
+  draftDirty = false;
   show("login");
-  showError("Password changed. Please log in again.");
+  showSuccess("Password changed. Please log in again.");
 });
 
 document.getElementById("logout-button").addEventListener("click", async () => {
-  showError("");
+  clearNotice();
   await postJson("/api/admin/logout", {});
   stopLivePolling();
+  draftDirty = false;
   show("login");
+  showSuccess("Signed out.");
 });
 
 for (const button of document.querySelectorAll("#tab-bar .tab")) {
-  button.addEventListener("click", () => {
+  button.addEventListener("click", async () => {
+    if (draftDirty && button.dataset.tab !== "library") {
+      const discard = await askConfirm({
+        title: "Discard unsaved changes?",
+        message: "Your edits to this quiz have not been saved.",
+        acceptLabel: "Discard changes",
+      });
+      if (!discard) return;
+      closeEditor();
+    }
     showTab(button.dataset.tab);
     if (button.dataset.tab === "dashboard") {
       if (reviewSession !== null) openHistorySession(reviewSession);
-      else loadLiveResults();
-    } else if (button.dataset.tab === "session") {
-      if (reviewSession !== null) closeReview();
-      else loadSession();
+      else { loadSession(); loadLiveResults(); }
     } else if (button.dataset.tab === "history") {
       loadHistory();
+    } else if (button.dataset.tab === "files") {
+      loadFiles();
     }
   });
 }
+
+document
+  .getElementById("file-upload-form")
+  .addEventListener("submit", uploadFile);
+
+document
+  .getElementById("roster-template-button")
+  .addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.href = "/static/student-ids-template.csv";
+    link.download = "student-ids-template.csv";
+    link.click();
+  });
 
 document
   .getElementById("start-session-button")
   .addEventListener("click", startSession);
 
 document
+  .getElementById("start-qna-button")
+  .addEventListener("click", startQna);
+
+document
   .getElementById("stop-session-button")
   .addEventListener("click", stopSession);
+
+document
+  .getElementById("toggle-poll-results")
+  .addEventListener("click", async () => {
+    if (
+      !lastDashboard ||
+      lastDashboard.type !== "poll" ||
+      lastDashboard.session.status !== "active" ||
+      reviewSession !== null
+    ) {
+      return;
+    }
+    clearNotice();
+    try {
+      const data = await postJson("/api/admin/polls/results", {
+        visible: !lastDashboard.results_visible,
+      });
+      lastDashboard = data;
+      renderLiveResults(data);
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+document
+  .getElementById("toggle-qna-submissions")
+  .addEventListener("click", () => {
+    if (
+      !lastDashboard ||
+      lastDashboard.type !== "qna" ||
+      lastDashboard.session.status !== "active" ||
+      reviewSession !== null
+    ) {
+      return;
+    }
+    qnaControl("POST", "/api/admin/qna/submissions", {
+      open: lastDashboard.submissions_open === false,
+    });
+  });
 
 document.getElementById("session-qr-open").addEventListener("click", () => {
   document.getElementById("session-qr-dialog").showModal();
@@ -862,27 +1872,78 @@ document
   .getElementById("drilldown-close-button")
   .addEventListener("click", closeDrilldown);
 
-document.getElementById("dashboard-open-session").addEventListener("click", () => {
-  showTab("session");
-  loadSession();
-});
+
 
 document.getElementById("new-quiz-button").addEventListener("click", () => {
-  openEditor(null);
+  openEditor(null, "quiz");
 });
+
+document.getElementById("empty-new-quiz-button").addEventListener("click", () => {
+  openEditor(null, "quiz");
+});
+
+const newPollBtn = document.getElementById("new-poll-button");
+if (newPollBtn) newPollBtn.addEventListener("click", () => openEditor(null, "poll"));
+const emptyNewPollBtn = document.getElementById("empty-new-poll-button");
+if (emptyNewPollBtn) emptyNewPollBtn.addEventListener("click", () => openEditor(null, "poll"));
+
+for (const button of document.querySelectorAll("[data-history-filter]")) {
+  button.addEventListener("click", () => {
+    historyFilter = button.dataset.historyFilter;
+    for (const b of document.querySelectorAll("[data-history-filter]")) {
+      const active = b.dataset.historyFilter === historyFilter;
+      b.classList.toggle("filter-chip-active", active);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    loadHistory();
+  });
+}
+
+for (const button of document.querySelectorAll("[data-library-filter]")) {
+  button.addEventListener("click", () => {
+    libraryFilter = button.dataset.libraryFilter;
+    for (const b of document.querySelectorAll("[data-library-filter]")) {
+      const active = b.dataset.libraryFilter === libraryFilter;
+      b.classList.toggle("filter-chip-active", active);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    renderLibrary();
+  });
+}
 
 document.getElementById("add-question-button").addEventListener("click", () => {
-  draft.questions.push(newQuestion());
-  renderEditor();
+  draft.questions.push(newQuestion(draftType()));
+  markDraftDirty();
+  renderEditor(`questions[${draft.questions.length - 1}].text`);
 });
 
+document.getElementById("import-csv-button").addEventListener("click", () => {
+  document.getElementById("quiz-csv-file").click();
+});
+
+document
+  .getElementById("download-csv-template-button")
+  .addEventListener("click", downloadQuizCsvTemplate);
+
+document
+  .getElementById("quiz-csv-file")
+  .addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (file) await importQuizCsv(file);
+    event.target.value = "";
+  });
+
 document.getElementById("cancel-quiz-button").addEventListener("click", () => {
-  closeEditor();
+  requestCloseEditor();
 });
 
 document
   .getElementById("preview-quiz-button")
   .addEventListener("click", previewDraft);
+
+document
+  .getElementById("start-draft-poll-button")
+  .addEventListener("click", startDraftPoll);
 
 document
   .getElementById("quiz-editor-form")
@@ -895,6 +1956,7 @@ document.getElementById("quiz-editor").addEventListener("input", (event) => {
   const field = event.target.dataset.field;
   if (!field || !draft) return;
   setDraftValue(field, event.target.value);
+  markDraftDirty();
 });
 
 document.getElementById("quiz-editor").addEventListener("change", (event) => {
@@ -904,10 +1966,105 @@ document.getElementById("quiz-editor").addEventListener("change", (event) => {
   draft.questions[questionIndex].options.forEach((option, index) => {
     option.correct = index === optionIndex;
   });
+  markDraftDirty();
 });
 
 document
   .getElementById("quiz-editor")
   .addEventListener("click", handleEditorClick);
+
+document
+  .getElementById("session-roster-file")
+  .addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    setSessionStartError("");
+    if (!file) {
+      pendingRosterText = null;
+      setRosterNote(DEFAULT_ROSTER_NOTE);
+      return;
+    }
+    try {
+      const text = await file.text();
+      pendingRosterText = text;
+      const count = rosterIdCount(text);
+      setRosterNote(
+        `${file.name} · ${count} student ${count === 1 ? "ID" : "IDs"}`
+      );
+    } catch (err) {
+      pendingRosterText = null;
+      setRosterNote(
+        "Could not read that file. Choose a CSV of student IDs.",
+        "error"
+      );
+    }
+  });
+
+document
+  .getElementById("use-last-roster-button")
+  .addEventListener("click", () => {
+    if (lastRosterText === null) lastRosterText = readStoredRoster();
+    if (!lastRosterText) {
+      showLastRosterOption();
+      return;
+    }
+    pendingRosterText = lastRosterText;
+    document.getElementById("session-roster-file").value = "";
+    const count = rosterIdCount(lastRosterText);
+    setSessionStartError("");
+    setRosterNote(
+      `Using the last roster · ${count} student ${count === 1 ? "ID" : "IDs"}`
+    );
+  });
+
+document.getElementById("session-copy-url").addEventListener("click", () => {
+  const url = document.getElementById("session-join-url").textContent;
+  if (!url) return;
+  const button = document.getElementById("session-copy-url");
+  if (copyText(url)) {
+    button.textContent = "Copied";
+    button.classList.add("is-copied");
+    setTimeout(() => {
+      button.textContent = "Copy link";
+      button.classList.remove("is-copied");
+    }, 2000);
+  } else {
+    showError("Could not copy the link. Select the address and copy it by hand.");
+  }
+});
+
+for (const button of document.querySelectorAll("#roster-filters .filter-chip")) {
+  button.addEventListener("click", () => {
+    rosterFilter = button.dataset.filter;
+    if (lastDashboard) renderLiveResults(lastDashboard);
+    else loadLiveResults();
+  });
+}
+
+document
+  .getElementById("confirm-cancel")
+  .addEventListener("click", () => resolveConfirm(false));
+
+document
+  .getElementById("confirm-accept")
+  .addEventListener("click", () => resolveConfirm(true));
+
+const confirmDialog = document.getElementById("confirm-dialog");
+confirmDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  resolveConfirm(false);
+});
+confirmDialog.addEventListener("close", () => {
+  if (confirmResolve !== null) resolveConfirm(false);
+});
+
+document
+  .getElementById("error-message-close")
+  .addEventListener("click", clearNotice);
+
+window.addEventListener("beforeunload", (event) => {
+  if (!draftDirty) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
 
 boot();

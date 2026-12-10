@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from lanq.main import create_app
-from tests.helpers import make_question
+from tests.helpers import ROSTER_CSV, make_question
 
 
 @pytest.fixture
@@ -15,8 +15,13 @@ def db_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def app(db_path: Path) -> FastAPI:
-    return create_app(db_path=db_path)
+def files_dir(tmp_path: Path) -> Path:
+    return tmp_path / "files"
+
+
+@pytest.fixture
+def app(db_path: Path, files_dir: Path) -> FastAPI:
+    return create_app(db_path=db_path, files_dir_path=files_dir)
 
 
 @pytest.fixture
@@ -71,7 +76,8 @@ def capitals_quiz(admin_client: TestClient) -> dict:
 @pytest.fixture
 def running_session(admin_client: TestClient, capitals_quiz: dict) -> dict:
     response = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": capitals_quiz["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": capitals_quiz["id"], "csv_text": ROSTER_CSV},
     )
     assert response.status_code == 201
     return response.json()

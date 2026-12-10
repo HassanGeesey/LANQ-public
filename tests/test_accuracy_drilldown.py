@@ -9,6 +9,7 @@ from tests.helpers import (
     correct_texts,
     joined_student,
     live,
+    ROSTER_CSV,
     student_questions,
     submit,
     wrong_position,
@@ -198,7 +199,8 @@ def test_drill_down_is_404_for_unknown_or_foreign_participants(
 
     assert admin_client.post("/api/admin/sessions/stop").status_code == 200
     restarted = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": capitals_quiz["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": capitals_quiz["id"], "csv_text": ROSTER_CSV},
     )
     assert restarted.status_code == 201
 

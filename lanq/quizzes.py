@@ -8,7 +8,7 @@ from lanq.clock import utcnow
 
 class OptionIn(BaseModel):
     text: str
-    correct: bool
+    correct: bool = False
 
 
 class QuestionIn(BaseModel):
@@ -22,12 +22,14 @@ class QuestionUpdate(QuestionIn):
 
 class QuizIn(BaseModel):
     title: str
+    type: str = "quiz"
     time_limit_seconds: int | None = None
     questions: list[QuestionIn]
 
 
 class QuizUpdate(BaseModel):
     title: str
+    type: str = "quiz"
     time_limit_seconds: int | None = None
     questions: list[QuestionUpdate]
 
@@ -35,12 +37,29 @@ class QuizUpdate(BaseModel):
 MIN_OPTIONS = 2
 MAX_OPTIONS = 6
 QUIZ_VALIDATION_FAILED = "Quiz validation failed"
+POLL_VALIDATION_FAILED = "Poll validation failed"
+TEMPLATE_TYPES = {"quiz", "poll"}
+
+
+def is_poll(template_type: str) -> bool:
+    return template_type == "poll"
+
+
+def validation_message(template_type: str) -> str:
+    return POLL_VALIDATION_FAILED if is_poll(template_type) else QUIZ_VALIDATION_FAILED
 
 
 def validation_errors(
     quiz: QuizIn | QuizUpdate,
+    template_type: str | None = None,
 ) -> list[dict[str, str]]:
     errors: list[dict[str, str]] = []
+    resolved_type = (template_type or quiz.type or "quiz").strip().lower()
+    if resolved_type not in TEMPLATE_TYPES:
+        errors.append({"field": "type", "message": "Type must be quiz or poll"})
+        resolved_type = "quiz"
+    resolved_type_is_poll = is_poll(resolved_type)
+
     if not quiz.title.strip():
         errors.append({"field": "title", "message": "Title must not be empty"})
     if quiz.time_limit_seconds is not None and quiz.time_limit_seconds <= 0:
@@ -50,6 +69,22 @@ def validation_errors(
                 "message": "Time limit must be a positive number of seconds",
             }
         )
+    if resolved_type_is_poll and quiz.time_limit_seconds is not None:
+        errors.append(
+            {
+                "field": "time_limit_seconds",
+                "message": "Polls do not have a time limit",
+            }
+        )
+
+    if resolved_type_is_poll and not quiz.questions:
+        errors.append(
+            {
+                "field": "questions",
+                "message": "At least one question is required",
+            }
+        )
+
     for question_index, question in enumerate(quiz.questions):
         prefix = f"questions[{question_index}]"
         if not question.text.strip():
@@ -78,41 +113,53 @@ def validation_errors(
                     }
                 )
         correct_count = sum(1 for option in question.options if option.correct)
-        if correct_count != 1:
-            marked = (
-                "none are"
-                if correct_count == 0
-                else f"{correct_count} are"
-            )
-            errors.append(
-                {
-                    "field": f"{prefix}.options",
-                    "message": f"Exactly one option must be marked correct, but {marked}",
-                }
-            )
+        if resolved_type_is_poll:
+            if correct_count != 0:
+                errors.append(
+                    {
+                        "field": f"{prefix}.options",
+                        "message": "Poll options must not have a correct answer",
+                    }
+                )
+        else:
+            if correct_count != 1:
+                marked = (
+                    "none are"
+                    if correct_count == 0
+                    else f"{correct_count} are"
+                )
+                errors.append(
+                    {
+                        "field": f"{prefix}.options",
+                        "message": f"Exactly one option must be marked correct, but {marked}",
+                    }
+                )
     return errors
 
 
-
 def correct_index(question: QuestionIn | QuestionUpdate) -> int:
-    return next(i for i, option in enumerate(question.options) if option.correct)
+    for i, option in enumerate(question.options):
+        if option.correct:
+            return i
+    return -1
 
 
 def question_values(
     question: QuestionIn | QuestionUpdate,
+    poll: bool,
 ) -> tuple[str, str, int]:
     return (
         question.text.strip(),
         json.dumps([option.text.strip() for option in question.options]),
-        correct_index(question),
+        -1 if poll else correct_index(question),
     )
 
 
 def insert_questions(
-    conn: sqlite3.Connection, quiz_id: int, questions: list[QuestionIn]
+    conn: sqlite3.Connection, quiz_id: int, questions: list[QuestionIn], poll: bool
 ) -> None:
     for position, question in enumerate(questions):
-        insert_question(conn, quiz_id, position, question)
+        insert_question(conn, quiz_id, position, question, poll)
 
 
 def insert_question(
@@ -120,8 +167,9 @@ def insert_question(
     quiz_id: int,
     position: int,
     question: QuestionIn | QuestionUpdate,
+    poll: bool,
 ) -> None:
-    text, options_json, correct = question_values(question)
+    text, options_json, correct = question_values(question, poll)
     conn.execute(
         "INSERT INTO questions (quiz_id, position, text, options_json,"
         " correct_index) VALUES (?, ?, ?, ?, ?)",
@@ -130,13 +178,15 @@ def insert_question(
 
 
 def create_quiz(conn: sqlite3.Connection, quiz: QuizIn) -> int:
+    template_type = (quiz.type or "quiz").strip().lower()
+    poll = is_poll(template_type)
     cursor = conn.execute(
-        "INSERT INTO quizzes (title, time_limit_seconds, created_at) VALUES (?, ?, ?)",
-        (quiz.title.strip(), quiz.time_limit_seconds, utcnow()),
+        "INSERT INTO quizzes (title, type, time_limit_seconds, created_at) VALUES (?, ?, ?, ?)",
+        (quiz.title.strip(), template_type, quiz.time_limit_seconds, utcnow()),
     )
     quiz_id = cursor.lastrowid
     assert quiz_id is not None
-    insert_questions(conn, quiz_id, quiz.questions)
+    insert_questions(conn, quiz_id, quiz.questions, poll)
     return quiz_id
 
 
@@ -177,9 +227,11 @@ def update_errors(
 def replace_quiz(
     conn: sqlite3.Connection, quiz_id: int, quiz: QuizUpdate
 ) -> None:
+    template_type = (quiz.type or "quiz").strip().lower()
+    poll = is_poll(template_type)
     conn.execute(
-        "UPDATE quizzes SET title = ?, time_limit_seconds = ? WHERE id = ?",
-        (quiz.title.strip(), quiz.time_limit_seconds, quiz_id),
+        "UPDATE quizzes SET title = ?, type = ?, time_limit_seconds = ? WHERE id = ?",
+        (quiz.title.strip(), template_type, quiz.time_limit_seconds, quiz_id),
     )
     desired_ids = {
         question.id for question in quiz.questions if question.id is not None
@@ -193,9 +245,9 @@ def replace_quiz(
         )
     for position, question in enumerate(quiz.questions):
         if question.id is None:
-            insert_question(conn, quiz_id, position, question)
+            insert_question(conn, quiz_id, position, question, poll)
         else:
-            text, options_json, correct = question_values(question)
+            text, options_json, correct = question_values(question, poll)
             conn.execute(
                 "UPDATE questions SET position = ?, text = ?, options_json = ?,"
                 " correct_index = ? WHERE id = ? AND quiz_id = ?",
@@ -210,7 +262,7 @@ def replace_quiz(
             )
 
 
-def question_rows(conn: sqlite3.Connection, quiz_id: int) -> list[dict]:
+def question_rows(conn: sqlite3.Connection, quiz_id: int, poll: bool) -> list[dict]:
     rows = conn.execute(
         "SELECT id, text, options_json, correct_index FROM questions"
         " WHERE quiz_id = ? ORDER BY position",
@@ -219,45 +271,63 @@ def question_rows(conn: sqlite3.Connection, quiz_id: int) -> list[dict]:
     questions = []
     for row in rows:
         options = json.loads(str(row["options_json"]))
-        questions.append(
-            {
-                "id": int(row["id"]),
-                "text": str(row["text"]),
-                "options": [
-                    {"text": text, "correct": index == int(row["correct_index"])}
-                    for index, text in enumerate(options)
-                ],
-            }
-        )
+        if poll:
+            questions.append(
+                {
+                    "id": int(row["id"]),
+                    "text": str(row["text"]),
+                    "options": [{"text": text} for text in options],
+                }
+            )
+        else:
+            questions.append(
+                {
+                    "id": int(row["id"]),
+                    "text": str(row["text"]),
+                    "options": [
+                        {"text": text, "correct": index == int(row["correct_index"])}
+                        for index, text in enumerate(options)
+                    ],
+                }
+            )
     return questions
 
 
 def fetch_quiz(conn: sqlite3.Connection, quiz_id: int) -> dict | None:
     row = conn.execute(
-        "SELECT id, title, time_limit_seconds, created_at FROM quizzes WHERE id = ?",
+        "SELECT id, title, type, time_limit_seconds, created_at FROM quizzes WHERE id = ?",
         (quiz_id,),
     ).fetchone()
     if row is None:
         return None
+    template_type = str(row["type"] or "quiz")
     return {
         "id": int(row["id"]),
         "title": str(row["title"]),
+        "type": template_type,
         "time_limit_seconds": row["time_limit_seconds"],
         "created_at": str(row["created_at"]),
-        "questions": question_rows(conn, quiz_id),
+        "questions": question_rows(conn, quiz_id, is_poll(template_type)),
     }
 
 
-def list_quizzes(conn: sqlite3.Connection) -> list[dict]:
+def list_quizzes(conn: sqlite3.Connection, template_type: str | None = None) -> list[dict]:
+    where = ""
+    params: list[object] = []
+    if template_type:
+        where = "WHERE type = ?"
+        params.append(template_type)
     rows = conn.execute(
-        "SELECT id, title, time_limit_seconds, created_at,"
+        "SELECT id, title, type, time_limit_seconds, created_at,"
         " (SELECT COUNT(*) FROM questions WHERE questions.quiz_id = quizzes.id)"
-        " AS question_count FROM quizzes ORDER BY id"
+        f" AS question_count FROM quizzes {where} ORDER BY id",
+        params,
     ).fetchall()
     return [
         {
             "id": int(row["id"]),
             "title": str(row["title"]),
+            "type": str(row["type"] or "quiz"),
             "time_limit_seconds": row["time_limit_seconds"],
             "created_at": str(row["created_at"]),
             "question_count": int(row["question_count"]),

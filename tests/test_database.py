@@ -7,11 +7,12 @@ from fastapi.testclient import TestClient
 
 from lanq.main import create_app
 from lanq import paths
+from tests.helpers import ROSTER_CSV
 
 REQUIRED_TABLES = {
     "quizzes",
     "questions",
-    "sessions",
+    "activity_runs",
     "participants",
     "answers",
 }
@@ -130,10 +131,23 @@ def test_a_database_from_before_the_session_fk_drop_keeps_working(
         )
         assert created.status_code == 201
         started = client.post(
-            "/api/admin/sessions", json={"quiz_id": created.json()["id"]}
+            "/api/admin/sessions",
+            json={
+                "quiz_id": created.json()["id"],
+                "csv_text": ROSTER_CSV,
+            },
         )
         assert started.status_code == 201
         assert client.post("/api/admin/sessions/stop").status_code == 200
 
         deleted = client.delete(f"/api/admin/quizzes/{created.json()['id']}")
         assert deleted.status_code == 200, deleted.text
+
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        migrated = conn.execute(
+            "SELECT type, template_id, title, status FROM activity_runs ORDER BY id"
+        ).fetchall()
+    assert [dict(row) for row in migrated][:1] == [
+        {"type": "quiz", "template_id": 999, "title": "Legacy quiz", "status": "ended"}
+    ]

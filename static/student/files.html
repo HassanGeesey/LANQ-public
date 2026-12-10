@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAN-CLASS — Files</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="student-page">
+  <header class="masthead masthead-wide">
+    <div class="masthead-inner masthead-inner--narrow">
+      <div class="wordmark">
+        <h1 class="wordmark-name">LAN-CLASS</h1>
+        <span class="wordmark-sub">Classroom files</span>
+      </div>
+      <div class="masthead-right">
+        <a class="muted" href="/">Back to class</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" class="student-main">
+    <section id="file-library" class="file-library" aria-labelledby="file-library-title">
+      <div class="section-head">
+        <div>
+          <h2 id="file-library-title">File library</h2>
+          <p class="muted">Download files shared by your teacher. This page works even during a live activity.</p>
+        </div>
+      </div>
+      <p id="file-library-empty" class="muted" hidden>No files available yet.</p>
+      <ul id="file-library-list" class="file-list"></ul>
+    </section>
+  </main>
+  <script src="/static/js/files.js"></script>
+</body>
+</html>

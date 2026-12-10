@@ -176,8 +176,7 @@ def test_admin_page_renders_roster_and_leaderboard_views(
     dashboard = response.text.split('<section id="dashboard-tab"', 1)[1].split(
         '<section id="library-tab"', 1
     )[0]
-    live_session = response.text.split('<section id="session-tab"', 1)[1].split(
-        '<section id="history-tab"', 1
-    )[0]
+    assert 'id="session-tab"' not in response.text
     assert 'id="live-results"' in dashboard
-    assert 'id="live-results"' not in live_session
+    assert 'id="session-qr"' in dashboard
+    assert 'id="session-join-url"' in dashboard

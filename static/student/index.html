@@ -3,24 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LANQ — Join the quiz</title>
+  <title>LAN-CLASS — Classroom Toolkit</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body class="student-page">
-  <header class="masthead" style="width: 100%">
-    <div class="masthead-inner" style="max-width: 36rem">
+  <header class="masthead masthead-wide">
+    <div class="masthead-inner masthead-inner--narrow">
       <div class="wordmark">
-        <h1 class="wordmark-name">LANQ</h1>
-        <span class="wordmark-sub">Classroom quiz</span>
+        <h1 class="wordmark-name">LAN-CLASS</h1>
+        <span class="wordmark-sub">Classroom toolkit</span>
+      </div>
+      <div class="masthead-right">
+        <a class="file-library-link" href="/files">Files</a>
       </div>
     </div>
   </header>
 
   <main id="app" class="student-main">
-    <div id="state-message" class="state-message" role="status">No active quiz. Your teacher hasn't started yet.</div>
+    <div id="state-message" class="state-message" role="status">No activity running. Your teacher hasn't started anything yet.</div>
+
+    <section id="file-library" class="file-library" hidden aria-labelledby="file-library-title">
+      <div class="section-head">
+        <div>
+          <h2 id="file-library-title">File library</h2>
+          <p class="muted">Download files shared by your teacher.</p>
+        </div>
+        <a id="file-library-refresh" class="muted" href="/files">Files page</a>
+      </div>
+      <p id="file-library-empty" class="muted" hidden>No files available yet.</p>
+      <ul id="file-library-list" class="file-list"></ul>
+    </section>
 
     <section id="join-view" hidden>
-      <h2 style="font-family: var(--font-serif); font-weight: 500; font-style: italic; font-size: 1.35rem; margin-bottom: 1.25rem">Join the quiz</h2>
+      <h2 class="auth-title">Join the activity on LAN-CLASS</h2>
       <form id="join-form">
         <label>Student ID
           <input name="student_id" autocomplete="off" required>
@@ -33,16 +48,85 @@
       <p id="join-error" class="field-error" role="alert" hidden></p>
     </section>
 
-    <section id="quiz-view" hidden>
-      <h2 id="quiz-title" style="font-family: var(--font-serif); font-weight: 500; font-size: 1.45rem; margin-bottom: 0.25rem"></h2>
-      <p id="quiz-timer" class="quiz-timer" hidden>
-        <span>Time remaining</span>
-        <strong id="quiz-timer-value"></strong>
+    <section id="poll-view" hidden>
+      <h2 id="poll-title" class="quiz-title-display"></h2>
+      <p id="poll-status" class="muted"></p>
+      <form id="poll-form" hidden>
+        <ol id="poll-questions" class="question-list"></ol>
+        <p id="poll-error" class="field-error" role="alert" hidden></p>
+        <button type="submit" id="submit-poll" class="primary">Submit vote</button>
+      </form>
+      <div id="poll-tally" class="poll-tally" hidden></div>
+      <p id="poll-counted" class="state-message" hidden>
+        Your vote was counted. Results are hidden until your teacher reveals them.
       </p>
+    </section>
+
+    <section id="qna-view" hidden>
+      <div class="qna-board-head">
+        <div>
+          <h2 id="qna-title" class="quiz-title-display"></h2>
+          <p id="qna-intro" class="muted">Questions are visible to the class while this Q&amp;A is live. You can give your name or stay anonymous; if you give a name, the class will see it.</p>
+        </div>
+        <button type="button" id="qna-ask-button" class="primary">Ask question</button>
+      </div>
+
+      <div id="qna-compose" class="qna-compose" hidden>
+        <form id="qna-form" class="qna-form">
+          <div class="qna-compose-head">
+            <h3 class="qna-compose-title">Ask a question</h3>
+            <button type="button" id="qna-cancel-button" class="secondary">Cancel</button>
+          </div>
+          <label for="qna-text">Your question</label>
+          <textarea id="qna-text" rows="4" maxlength="500" required></textarea>
+          <p id="qna-counter" class="qna-counter" aria-live="polite">0 / 500</p>
+          <label for="qna-name">Name (optional)</label>
+          <input id="qna-name" autocomplete="name" maxlength="80">
+          <p class="muted qna-privacy-note">Your name, if you add one, is shown to the class. Likes are anonymous.</p>
+          <p id="qna-error" class="field-error" role="alert" hidden></p>
+          <button type="submit" id="submit-qna" class="primary">Send question</button>
+        </form>
+      </div>
+
+      <p id="qna-confirmation" class="qna-confirmation" role="status" hidden>
+        Your question was sent. You can ask another after a short pause.
+      </p>
+      <p id="qna-closed" class="state-message" role="status" hidden>
+        Q&amp;A closed. Your teacher is not taking more questions right now.
+      </p>
+
+      <div id="qna-board" class="qna-board" aria-live="polite">
+        <p id="qna-board-empty" class="muted" hidden>No questions yet.</p>
+        <ol id="qna-board-list" class="qna-live-list"></ol>
+      </div>
+    </section>
+
+    <section id="quiz-view" hidden>
+      <h2 id="quiz-title" class="quiz-title-display"></h2>
+      <div id="quiz-status" class="quiz-status" hidden>
+        <p id="quiz-timer" class="quiz-timer" hidden>
+          <span>Time remaining</span>
+          <strong id="quiz-timer-value"></strong>
+        </p>
+        <p id="quiz-progress" class="quiz-progress" aria-live="polite">0 of 0 answered</p>
+        <p id="save-status" class="save-status" data-state="saved" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="save-status-text">Saved</span>
+        </p>
+      </div>
       <ol id="quiz-questions" class="question-list"></ol>
       <button id="submit-quiz" type="button" class="primary">Submit answers</button>
     </section>
   </main>
+  <dialog id="submit-dialog" class="confirm-dialog" aria-labelledby="submit-dialog-title">
+    <h2 id="submit-dialog-title">Submit with unanswered questions?</h2>
+    <p id="submit-dialog-message"></p>
+    <div class="confirm-actions">
+      <button type="button" id="submit-cancel">Keep answering</button>
+      <button type="button" id="submit-accept" class="primary">Submit anyway</button>
+    </div>
+  </dialog>
+  <script src="/static/js/files.js"></script>
   <script src="/static/js/student.js"></script>
 </body>
 </html>

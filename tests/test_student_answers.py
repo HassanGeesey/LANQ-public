@@ -271,9 +271,9 @@ def test_state_reports_submitted_after_submitting_and_stays_submitted(
     client = joined_student(student)
     assert submit(client).status_code == 200
 
-    assert client.get("/api/student/state").json() == {"state": "submitted"}
+    assert client.get("/api/student/state").json()["state"] == "submitted"
 
     assert admin_client.post("/api/admin/sessions/stop").status_code == 200
 
-    assert client.get("/api/student/state").json() == {"state": "submitted"}
+    assert client.get("/api/student/state").json()["state"] == "submitted"
     assert client.get("/api/student/quiz").status_code == 409

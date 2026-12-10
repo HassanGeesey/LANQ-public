@@ -1,12 +1,17 @@
 import sqlite3
 from collections.abc import Iterator
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Response
 
 from lanq.db import connect
 
 SESSION_COOKIE = "lanq_session"
 PARTICIPANT_COOKIE = "lanq_participant"
+POLL_COOKIE = "lanq_poll"
+
+
+def set_browser_cookie(response: Response, name: str, token: str) -> None:
+    response.set_cookie(name, token, httponly=True, samesite="lax", path="/")
 
 
 def get_db(request: Request) -> Iterator[sqlite3.Connection]:

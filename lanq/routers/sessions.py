@@ -1,7 +1,9 @@
 import sqlite3
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from lanq import lifecycle
 from lanq.dashboard import (
     PARTICIPANT_NOT_FOUND,
     dashboard_payload,
@@ -11,6 +13,7 @@ from lanq.deps import get_db, require_admin
 from lanq.export import csv_text, export_filename
 from lanq.network import join_url
 from lanq.qr import qr_svg
+from lanq.roster import ROSTER_VALIDATION_FAILED, RosterError
 from lanq.sessions import (
     NO_ACTIVE_SESSION,
     SESSION_ALREADY_ACTIVE,
@@ -22,10 +25,8 @@ from lanq.sessions import (
     fetch_session,
     history_entries,
     session_payload,
-    snapshot_of,
-    stop_active_session,
 )
-from lanq.students import finalize_in_progress
+from lanq.validation import validation_detail
 
 router = APIRouter(
     prefix="/api/admin/sessions", dependencies=[Depends(require_admin)]
@@ -39,7 +40,12 @@ def post_session(
     if active_session(conn) is not None:
         raise HTTPException(status_code=409, detail=SESSION_ALREADY_ACTIVE)
     try:
-        session_id = create_session(conn, body.quiz_id)
+        session_id = create_session(conn, body.quiz_id, body.csv_text)
+    except RosterError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=validation_detail(ROSTER_VALIDATION_FAILED, exc.errors),
+        ) from None
     except sqlite3.IntegrityError:
         raise HTTPException(
             status_code=409, detail=SESSION_ALREADY_ACTIVE
@@ -53,10 +59,9 @@ def post_session(
 
 @router.post("/stop")
 def stop_session(conn: sqlite3.Connection = Depends(get_db)) -> dict:
-    stopped = stop_active_session(conn)
+    stopped = lifecycle.stop_session(conn)
     if stopped is None:
         raise HTTPException(status_code=409, detail=NO_ACTIVE_SESSION)
-    finalize_in_progress(conn, int(stopped["id"]), snapshot_of(stopped))
     return session_payload(stopped)
 
 
@@ -112,9 +117,10 @@ def _require_session(
 
 @router.get("/history")
 def get_session_history(
+    type: Literal["quiz", "poll", "qna"] | None = None,
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict]:
-    return history_entries(conn)
+    return history_entries(conn, type)
 
 
 @router.get("/{session_id}/dashboard")

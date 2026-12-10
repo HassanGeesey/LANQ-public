@@ -9,7 +9,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # QR generation uses SVG, never qrcode's optional Pillow backend.
+    excludes=["PIL"],
     noarchive=False,
 )
 

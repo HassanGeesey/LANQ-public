@@ -4,35 +4,46 @@ import sqlite3
 from pydantic import BaseModel
 
 from lanq.clock import utcnow
+from lanq.roster import parse_roster
 
 SESSION_ALREADY_ACTIVE = "A session is already active"
 NO_ACTIVE_SESSION = "No session is active"
 QUIZ_LOCKED = "Quiz is locked while a session is running"
 SESSION_NOT_FOUND = "Session not found"
+ACTIVE_RUN_CONFLICT = "An activity is already active. Stop it first."
 
 
 class StartSessionIn(BaseModel):
     quiz_id: int
+    csv_text: str
+
+
+def _row_config(row: sqlite3.Row) -> dict:
+    raw = row["config_json"] if "config_json" in row.keys() else row["snapshot_json"]
+    return json.loads(str(raw))
 
 
 def active_session(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT * FROM sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1"
+        "SELECT * FROM activity_runs WHERE status = 'active' ORDER BY id DESC LIMIT 1"
     ).fetchone()
 
 
 def fetch_session(conn: sqlite3.Connection, session_id: int) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT * FROM sessions WHERE id = ?", (session_id,)
+        "SELECT * FROM activity_runs WHERE id = ?", (session_id,)
     ).fetchone()
 
 
-def build_snapshot(conn: sqlite3.Connection, quiz_id: int) -> dict | None:
+def build_snapshot(
+    conn: sqlite3.Connection, quiz_id: int, csv_text: str
+) -> dict | None:
     quiz = conn.execute(
-        "SELECT title, time_limit_seconds FROM quizzes WHERE id = ?", (quiz_id,)
+        "SELECT title, time_limit_seconds, type FROM quizzes WHERE id = ?", (quiz_id,)
     ).fetchone()
     if quiz is None:
         return None
+    allowed_student_ids = parse_roster(csv_text)
     rows = conn.execute(
         "SELECT id, text, options_json, correct_index FROM questions"
         " WHERE quiz_id = ? ORDER BY position",
@@ -41,6 +52,7 @@ def build_snapshot(conn: sqlite3.Connection, quiz_id: int) -> dict | None:
     return {
         "title": str(quiz["title"]),
         "time_limit_seconds": quiz["time_limit_seconds"],
+        "allowed_student_ids": allowed_student_ids,
         "questions": [
             {
                 "id": int(row["id"]),
@@ -54,66 +66,93 @@ def build_snapshot(conn: sqlite3.Connection, quiz_id: int) -> dict | None:
 
 
 def snapshot_of(row: sqlite3.Row) -> dict:
-    return json.loads(str(row["snapshot_json"]))
+    return _row_config(row)
 
 
 def session_payload(row: sqlite3.Row) -> dict:
     snapshot = snapshot_of(row)
+    # Keep existing quiz-run payload shape for backward compatibility.
+    template_id = row["template_id"] if "template_id" in row.keys() else row["quiz_id"]
     return {
         "id": int(row["id"]),
-        "quiz_id": int(row["quiz_id"]),
+        "quiz_id": int(template_id) if template_id is not None else None,
+        "template_id": int(template_id) if template_id is not None else None,
+        "type": str(row["type"]) if "type" in row.keys() else "quiz",
         "status": str(row["status"]),
-        "title": str(snapshot["title"]),
-        "time_limit_seconds": snapshot["time_limit_seconds"],
-        "question_count": len(snapshot["questions"]),
+        "title": str(row["title"]) if "title" in row.keys() else str(snapshot["title"]),
+        "time_limit_seconds": snapshot.get("time_limit_seconds"),
+        "question_count": len(snapshot.get("questions", [])),
+        "roster_count": len(snapshot.get("allowed_student_ids", [])),
         "started_at": str(row["started_at"]),
         "ended_at": row["ended_at"],
     }
 
 
-def create_session(conn: sqlite3.Connection, quiz_id: int) -> int | None:
-    snapshot = build_snapshot(conn, quiz_id)
+def create_session(
+    conn: sqlite3.Connection, quiz_id: int, csv_text: str
+) -> int | None:
+    snapshot = build_snapshot(conn, quiz_id, csv_text)
     if snapshot is None:
         return None
     cursor = conn.execute(
-        "INSERT INTO sessions (quiz_id, snapshot_json, status, started_at)"
-        " VALUES (?, ?, 'active', ?)",
-        (quiz_id, json.dumps(snapshot), utcnow()),
+        "INSERT INTO activity_runs (type, template_id, title, config_json, status, started_at)"
+        " VALUES ('quiz', ?, ?, ?, 'active', ?)",
+        (quiz_id, str(snapshot["title"]), json.dumps(snapshot), utcnow()),
     )
     session_id = cursor.lastrowid
     assert session_id is not None
     return int(session_id)
 
 
-def stop_active_session(conn: sqlite3.Connection) -> sqlite3.Row | None:
-    row = active_session(conn)
-    if row is None:
-        return None
-    conn.execute(
-        "UPDATE sessions SET status = 'ended', ended_at = ? WHERE id = ?",
-        (utcnow(), int(row["id"])),
+def start_poll_run(
+    conn: sqlite3.Connection,
+    *,
+    title: str,
+    questions: list[dict],
+    template_id: int | None = None,
+) -> int:
+    config = {
+        "title": title,
+        "time_limit_seconds": None,
+        "show_results": True,
+        "questions": questions,
+    }
+    cursor = conn.execute(
+        "INSERT INTO activity_runs (type, template_id, title, config_json, status, started_at)"
+        " VALUES ('poll', ?, ?, ?, 'active', ?)",
+        (template_id, title, json.dumps(config), utcnow()),
     )
-    stopped = fetch_session(conn, int(row["id"]))
-    assert stopped is not None
-    return stopped
+    run_id = cursor.lastrowid
+    assert run_id is not None
+    return int(run_id)
 
 
 def quiz_is_locked(conn: sqlite3.Connection, quiz_id: int) -> bool:
     row = conn.execute(
-        "SELECT 1 FROM sessions WHERE quiz_id = ? AND status = 'active'"
+        "SELECT 1 FROM activity_runs WHERE type = 'quiz' AND template_id = ? AND status = 'active'"
         " LIMIT 1",
         (quiz_id,),
     ).fetchone()
     return row is not None
 
 
-def history_entries(conn: sqlite3.Connection) -> list[dict]:
+def history_entries(
+    conn: sqlite3.Connection, activity_type: str | None = None
+) -> list[dict]:
+    conditions = ["ar.status = 'ended'"]
+    params: tuple[str, ...] = ()
+    if activity_type is not None:
+        conditions.append("ar.type = ?")
+        params = (activity_type,)
+    where = " WHERE " + " AND ".join(conditions)
     rows = conn.execute(
-        "SELECT s.*, COUNT(p.id) AS participant_count"
-        " FROM sessions s"
-        " LEFT JOIN participants p ON p.session_id = s.id"
-        " GROUP BY s.id"
-        " ORDER BY s.id DESC"
+        "SELECT ar.*, COUNT(p.id) AS participant_count"
+        " FROM activity_runs ar"
+        " LEFT JOIN participants p ON p.session_id = ar.id"
+        + where
+        + " GROUP BY ar.id"
+        " ORDER BY ar.id DESC",
+        params,
     ).fetchall()
     entries: list[dict] = []
     for row in rows:
@@ -124,5 +163,5 @@ def history_entries(conn: sqlite3.Connection) -> list[dict]:
 
 
 def delete_session(conn: sqlite3.Connection, session_id: int) -> bool:
-    cursor = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    cursor = conn.execute("DELETE FROM activity_runs WHERE id = ?", (session_id,))
     return cursor.rowcount == 1

@@ -103,7 +103,7 @@ def test_late_joiner_gets_the_full_time_allowance(
     with sqlite3.connect(db_path) as conn:
         long_ago = datetime.fromisoformat(utcnow()) - timedelta(minutes=30)
         conn.execute(
-            "UPDATE sessions SET started_at = ? WHERE id = ?",
+            "UPDATE activity_runs SET started_at = ? WHERE id = ?",
             (long_ago.isoformat(), session["id"]),
         )
         conn.commit()
@@ -166,7 +166,7 @@ def test_expiry_grades_saved_answers_and_finalizes(
     state = client.get("/api/student/state")
 
     assert state.status_code == 200
-    assert state.json() == {"state": "ended"}
+    assert state.json() == {"state": "expired"}
     row = participant_row(db_path, token)
     assert row["score"] == 2
     assert row["finalized_by"] == "expiry"
@@ -234,7 +234,7 @@ def test_stop_bulk_finalizes_in_progress_participants_and_leaves_submitters(
     assert finalized["submitted_at"] is not None
 
     assert mid_flight.get("/api/student/state").json() == {"state": "ended"}
-    assert submitter.get("/api/student/state").json() == {"state": "submitted"}
+    assert submitter.get("/api/student/state").json()["state"] == "submitted"
     assert mid_flight.post("/api/student/submit").status_code == 409
 
 

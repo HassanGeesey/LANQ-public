@@ -57,7 +57,7 @@ def test_join_creates_a_participant_with_a_cookie_identity(
     assert client.get("/api/student/state").json() == {"state": "quiz"}
 
 
-def test_duplicate_student_ids_and_names_are_allowed(
+def test_one_attempt_per_student_id(
     running_session: dict, student: Callable[[], TestClient]
 ) -> None:
     first = student()
@@ -67,10 +67,12 @@ def test_duplicate_student_ids_and_names_are_allowed(
     second_response = join(second, student_id="42", name="Ada")
 
     assert first_response.status_code == 201
-    assert second_response.status_code == 201
+    assert second_response.status_code == 409
+    assert "already joined" in second_response.json()["detail"].lower()
     assert first.cookies.get(COOKIE) != second.cookies.get(COOKIE)
+    assert second.cookies.get(COOKIE) is None
     assert first.get("/api/student/state").json() == {"state": "quiz"}
-    assert second.get("/api/student/state").json() == {"state": "quiz"}
+    assert second.get("/api/student/state").json() == {"state": "join"}
 
 
 def test_rejoining_with_the_same_identity_keeps_the_same_attempt(

@@ -3,7 +3,7 @@ from collections.abc import Callable
 
 from fastapi.testclient import TestClient
 
-from tests.helpers import joined_student
+from tests.helpers import ROSTER_CSV, joined_student
 
 
 def test_quiz_requires_a_joined_identity(student: Callable[[], TestClient]) -> None:
@@ -112,7 +112,8 @@ def test_a_stale_identity_cannot_fetch_the_next_sessions_quiz(
     )
     assert (
         admin_client.post(
-            "/api/admin/sessions", json={"quiz_id": next_quiz.json()["id"]}
+            "/api/admin/sessions",
+            json={"quiz_id": next_quiz.json()["id"], "csv_text": ROSTER_CSV},
         ).status_code
         == 201
     )

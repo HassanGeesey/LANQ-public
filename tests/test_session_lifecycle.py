@@ -3,7 +3,13 @@ from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
 
-from tests.helpers import create_quiz, make_question, quiz_payload, start_session
+from tests.helpers import (
+    ROSTER_CSV,
+    create_quiz,
+    make_question,
+    quiz_payload,
+    start_session,
+)
 
 
 def session_endpoints_require_authentication(client: TestClient) -> None:
@@ -34,6 +40,7 @@ def test_starting_a_session_snapshots_the_quiz(admin_client: TestClient) -> None
     assert body["title"] == "Capitals"
     assert body["time_limit_seconds"] == 600
     assert body["question_count"] == 5
+    assert body["roster_count"] == 26
     assert isinstance(body["started_at"], str)
     assert body["ended_at"] is None
 
@@ -59,7 +66,8 @@ def test_starting_a_second_session_is_refused_with_a_conflict(
     start_session(admin_client, first["id"])
 
     response = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": second["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": second["id"], "csv_text": ROSTER_CSV},
     )
     assert response.status_code == 409
     assert "already active" in response.json()["detail"].lower()
@@ -74,7 +82,10 @@ def test_starting_a_second_session_is_refused_with_a_conflict(
 def test_starting_a_session_for_an_unknown_quiz_returns_404(
     admin_client: TestClient,
 ) -> None:
-    response = admin_client.post("/api/admin/sessions", json={"quiz_id": 9999})
+    response = admin_client.post(
+        "/api/admin/sessions",
+        json={"quiz_id": 9999, "csv_text": ROSTER_CSV},
+    )
     assert response.status_code == 404
 
 
@@ -202,6 +213,7 @@ def test_the_qr_code_is_an_svg_that_follows_the_join_url(
     first = admin_client.get("/api/admin/sessions/current").json()
     assert first["qr_svg"].lstrip().startswith("<svg")
     assert "<path" in first["qr_svg"]
+    assert 'fill="white"' in first["qr_svg"]
 
     monkeypatch.setenv("LANQ_LAN_IP", "10.20.30.41")
     second = admin_client.get("/api/admin/sessions/current").json()

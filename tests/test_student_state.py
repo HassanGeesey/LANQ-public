@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 from fastapi.testclient import TestClient
 
-from tests.helpers import join
+from tests.helpers import ROSTER_CSV, join
 
 
 def test_state_is_join_when_a_session_runs_and_nobody_has_joined(
@@ -67,7 +67,8 @@ def test_a_stale_cookie_falls_back_to_the_join_form_when_a_new_session_starts(
     )
     assert next_quiz.status_code == 201
     started = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": next_quiz.json()["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": next_quiz.json()["id"], "csv_text": ROSTER_CSV},
     )
     assert started.status_code == 201
 

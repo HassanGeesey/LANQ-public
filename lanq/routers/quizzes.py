@@ -1,10 +1,17 @@
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from lanq.deps import get_db, require_admin
+from lanq.quiz_import import (
+    QUIZ_CSV_TEMPLATE,
+    QUIZ_IMPORT_FAILED,
+    QuizImportError,
+    QuizImportIn,
+    parse_quiz_csv,
+)
 from lanq.quizzes import (
-    QUIZ_VALIDATION_FAILED,
+    TEMPLATE_TYPES,
     QuizIn,
     QuizUpdate,
     create_quiz,
@@ -14,22 +21,19 @@ from lanq.quizzes import (
     replace_quiz,
     update_errors,
     validation_errors,
+    validation_message,
 )
 from lanq.sessions import QUIZ_LOCKED, quiz_is_locked
 from lanq.students import preview_quiz_payload
-from lanq.validation import validation_detail
+from lanq.validation import raise_validation, validation_detail
 
 router = APIRouter(
     prefix="/api/admin/quizzes", dependencies=[Depends(require_admin)]
 )
 
 
-def ensure_valid(errors: list[dict[str, str]]) -> None:
-    if errors:
-        raise HTTPException(
-            status_code=422,
-            detail=validation_detail(QUIZ_VALIDATION_FAILED, errors),
-        )
+def ensure_valid(errors: list[dict[str, str]], template_type: str) -> None:
+    raise_validation(validation_message(template_type), errors)
 
 
 def require_editable(conn: sqlite3.Connection, quiz_id: int) -> None:
@@ -40,19 +44,48 @@ def require_editable(conn: sqlite3.Connection, quiz_id: int) -> None:
 
 
 @router.get("")
-def get_quizzes(conn: sqlite3.Connection = Depends(get_db)) -> list[dict]:
-    return list_quizzes(conn)
+def get_quizzes(
+    type: str | None = None, conn: sqlite3.Connection = Depends(get_db)
+) -> list[dict]:
+    if type is not None and type not in TEMPLATE_TYPES:
+        raise HTTPException(status_code=422, detail="Invalid type filter")
+    return list_quizzes(conn, type)
 
 
 @router.post("", status_code=201)
 def post_quiz(
     body: QuizIn, conn: sqlite3.Connection = Depends(get_db)
 ) -> dict:
-    ensure_valid(validation_errors(body))
+    ensure_valid(validation_errors(body), body.type)
     quiz_id = create_quiz(conn, body)
     quiz = fetch_quiz(conn, quiz_id)
     assert quiz is not None
     return quiz
+
+
+@router.post("/import/preview")
+def preview_quiz_import(body: QuizImportIn) -> dict:
+    try:
+        questions = parse_quiz_csv(body.csv_text)
+    except QuizImportError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=validation_detail(QUIZ_IMPORT_FAILED, exc.errors),
+        ) from None
+    return {"questions": questions}
+
+
+@router.get("/import/template")
+def download_quiz_template() -> Response:
+    return Response(
+        content=QUIZ_CSV_TEMPLATE,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                'attachment; filename="quiz-csv-template.csv"'
+            )
+        },
+    )
 
 
 @router.get("/{quiz_id}")
@@ -68,6 +101,8 @@ def preview_quiz(quiz_id: int, conn: sqlite3.Connection = Depends(get_db)) -> di
     quiz = fetch_quiz(conn, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    if quiz["type"] == "poll":
+        raise HTTPException(status_code=409, detail="Polls do not have a quiz preview")
     snapshot = {
         "title": quiz["title"],
         "time_limit_seconds": quiz["time_limit_seconds"],
@@ -93,7 +128,7 @@ def put_quiz(
     quiz_id: int, body: QuizUpdate, conn: sqlite3.Connection = Depends(get_db)
 ) -> dict:
     require_editable(conn, quiz_id)
-    ensure_valid(update_errors(conn, quiz_id, body))
+    ensure_valid(update_errors(conn, quiz_id, body), body.type)
     replace_quiz(conn, quiz_id, body)
     quiz = fetch_quiz(conn, quiz_id)
     assert quiz is not None

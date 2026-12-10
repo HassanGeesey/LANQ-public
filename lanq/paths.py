@@ -30,5 +30,9 @@ def _default_db_path() -> Path:
     return _data_root() / "lanq.db"
 
 
+def files_dir() -> Path:
+    return _data_root() / "files"
+
+
 STATIC_DIR = _resource_root() / "static"
 DEFAULT_DB_PATH = _default_db_path()

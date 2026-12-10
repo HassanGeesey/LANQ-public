@@ -12,10 +12,14 @@ from lanq.sessions import active_session, snapshot_of
 JOIN_VALIDATION_FAILED = "Join validation failed"
 ANSWER_VALIDATION_FAILED = "Answer validation failed"
 NO_ACTIVE_QUIZ = "There is no active quiz"
+ID_NOT_ON_ROSTER = "Student ID is not on the roster"
+DUPLICATE_STUDENT_ID = "Student ID has already joined"
 NOT_JOINED = "Not joined"
 NOT_IN_RUNNING_QUIZ = "You have not joined the running quiz"
 SESSION_ENDED = "The session has ended"
+LEFT_LAN = "You left the LAN and cannot rejoin this quiz"
 ALREADY_SUBMITTED = "You have already submitted"
+LEAVE_GRACE_SECONDS = 30
 
 
 class JoinIn(BaseModel):
@@ -39,6 +43,27 @@ def join_errors(body: JoinIn) -> list[dict[str, str]]:
     return errors
 
 
+def roster_student_id(active: sqlite3.Row, student_id: str) -> str | None:
+    snapshot = snapshot_of(active)
+    if "allowed_student_ids" not in snapshot:
+        return student_id
+    for value in snapshot["allowed_student_ids"]:
+        allowed = str(value).strip()
+        if allowed.casefold() == student_id.casefold():
+            return allowed
+    return None
+
+
+def has_attempt_with_id(
+    conn: sqlite3.Connection, session_id: int, student_id: str
+) -> bool:
+    rows = conn.execute(
+        "SELECT student_id FROM participants WHERE session_id = ?", (session_id,)
+    ).fetchall()
+    key = student_id.casefold()
+    return any(str(row["student_id"]).casefold() == key for row in rows)
+
+
 def participant_by_token(
     conn: sqlite3.Connection, token: str | None
 ) -> sqlite3.Row | None:
@@ -57,18 +82,25 @@ def derive_state(
     finalized_by = (
         participant["finalized_by"] if "finalized_by" in participant.keys() else None
     )
-    ended_by_stop = finalized_by in ("stop", "expiry")
     if active is None:
+        if finalized_by == "leave":
+            return "left"
         if participant["submitted_at"] is None:
             return "ended"
-        if ended_by_stop:
+        if finalized_by == "expiry":
+            return "expired"
+        if finalized_by == "stop":
             return "ended"
         return "submitted"
     if int(participant["session_id"]) != int(active["id"]):
         return "join"
+    if finalized_by == "leave":
+        return "left"
     if participant["submitted_at"] is None:
         return "quiz"
-    if ended_by_stop:
+    if finalized_by == "expiry":
+        return "expired"
+    if finalized_by == "stop":
         return "ended"
     return "submitted"
 
@@ -89,6 +121,31 @@ def expired(participant: sqlite3.Row, time_limit_seconds: int | None) -> bool:
     return datetime.fromisoformat(utcnow()) >= deadline
 
 
+def left_lan(participant: sqlite3.Row) -> bool:
+    if "last_seen_at" not in participant.keys() or not participant["last_seen_at"]:
+        return False
+    last_seen = datetime.fromisoformat(
+        str(participant["last_seen_at"]).replace("Z", "+00:00")
+    )
+    return datetime.fromisoformat(utcnow()) - last_seen > timedelta(
+        seconds=LEAVE_GRACE_SECONDS
+    )
+
+
+def touch_last_seen(conn: sqlite3.Connection, participant: sqlite3.Row) -> None:
+    conn.execute(
+        "UPDATE participants SET last_seen_at = ? WHERE id = ?",
+        (utcnow(), participant["id"]),
+    )
+
+
+def finalize_leave(conn: sqlite3.Connection, participant: sqlite3.Row) -> None:
+    conn.execute(
+        "UPDATE participants SET finalized_by = ?, score = NULL WHERE id = ?",
+        ("leave", participant["id"]),
+    )
+
+
 def game_state(
     conn: sqlite3.Connection,
     active: sqlite3.Row | None,
@@ -98,10 +155,14 @@ def game_state(
     if state == "quiz":
         assert active is not None
         assert participant is not None
+        if left_lan(participant):
+            finalize_leave(conn, participant)
+            return "left"
         snapshot = snapshot_of(active)
         if expired(participant, snapshot["time_limit_seconds"]):
             finalize_and_grade(conn, participant, snapshot, finalized_by="expiry")
-            return "ended"
+            return "expired"
+        touch_last_seen(conn, participant)
     return state
 
 
@@ -139,12 +200,13 @@ def create_participant(
     token = secrets.token_urlsafe(32)
     conn.execute(
         "INSERT INTO participants (session_id, student_id, name, joined_at,"
-        " shuffle_seed, question_order_json, option_orders_json, auth_token)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        " last_seen_at, shuffle_seed, question_order_json, option_orders_json,"
+        " auth_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             session_id,
             student_id,
             name,
+            utcnow(),
             utcnow(),
             seed,
             json.dumps(question_order),
@@ -163,7 +225,8 @@ def is_same_attempt(
 ) -> bool:
     return (
         int(participant["session_id"]) == session_id
-        and str(participant["student_id"]) == student_id
+        and str(participant["student_id"]).strip().casefold()
+        == student_id.casefold()
         and str(participant["name"]) == name
     )
 
@@ -250,7 +313,8 @@ def finalize_in_progress(
     finalized_by: str = "stop",
 ) -> None:
     rows = conn.execute(
-        "SELECT * FROM participants WHERE session_id = ? AND submitted_at IS NULL",
+        "SELECT * FROM participants WHERE session_id = ?"
+        " AND submitted_at IS NULL AND finalized_by IS NULL",
         (session_id,),
     ).fetchall()
     for participant in rows:

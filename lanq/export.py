@@ -4,6 +4,8 @@ import re
 import sqlite3
 
 from lanq.dashboard import answers_by_participant, roster_entries
+from lanq.polling import tally_for_run
+from lanq.qna import submissions_for_run
 from lanq.sessions import snapshot_of
 
 
@@ -17,7 +19,39 @@ def export_filename(session: sqlite3.Row) -> str:
     return f"session-{int(session['id'])}-{_slugify(title)}.csv"
 
 
+def poll_csv_text(conn: sqlite3.Connection, session: sqlite3.Row) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["Question", "Option", "Votes"])
+    for question in tally_for_run(conn, session):
+        for option in question["options"]:
+            writer.writerow(
+                [question["text"], option["text"], option["count"]]
+            )
+    return buffer.getvalue()
+
+
+def qna_csv_text(conn: sqlite3.Connection, session: sqlite3.Row) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["Device", "Name", "Question", "Submitted"])
+    for submission in submissions_for_run(conn, int(session["id"])):
+        writer.writerow(
+            [
+                submission["device_reference"],
+                submission["name"] or "",
+                submission["text"],
+                submission["submitted_at"],
+            ]
+        )
+    return buffer.getvalue()
+
+
 def csv_text(conn: sqlite3.Connection, session: sqlite3.Row) -> str:
+    if str(session["type"]) == "poll":
+        return poll_csv_text(conn, session)
+    if str(session["type"]) == "qna":
+        return qna_csv_text(conn, session)
     snapshot = snapshot_of(session)
     questions = snapshot["questions"]
     answers = answers_by_participant(conn, int(session["id"]))
@@ -34,6 +68,8 @@ def csv_text(conn: sqlite3.Connection, session: sqlite3.Row) -> str:
     writer.writerow(header)
 
     for entry in roster:
+        if entry["status"] == "left":
+            continue
         chosen = chosen_by_question.get(int(entry["id"]), {})
         row = [
             str(entry["student_id"]),

@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LANQ — Classroom Quiz Console</title>
+  <title>LAN-CLASS — Classroom Quiz Console</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
   <header class="masthead">
     <div class="masthead-inner">
       <div class="wordmark">
-        <h1 class="wordmark-name">LANQ</h1>
+        <h1 class="wordmark-name">LAN-CLASS</h1>
         <span class="wordmark-sub">Classroom Quiz Console</span>
       </div>
-      <p class="masthead-user" id="masthead-user" hidden>
-        Signed in as <strong id="whoami"></strong>
-      </p>
+      <div class="masthead-right">
+        <span class="net-pill"><span class="dot" aria-hidden="true"></span>LAN · offline</span>
+        <p class="masthead-user" id="masthead-user" hidden>
+          Signed in as <strong id="whoami"></strong>
+        </p>
+      </div>
     </div>
   </header>
 
@@ -41,11 +44,26 @@
 
     <section id="dashboard-view" hidden>
       <nav id="tab-bar" aria-label="Sections">
-        <button type="button" class="tab" data-tab="dashboard">Dashboard</button>
-        <button type="button" class="tab" data-tab="library">Quiz library</button>
-        <button type="button" class="tab" data-tab="session">Live session</button>
-        <button type="button" class="tab" data-tab="history">History</button>
-        <button type="button" class="tab" data-tab="account">Account</button>
+        <button type="button" class="tab" data-tab="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          <span class="tab-text">Dashboard</span>
+        </button>
+        <button type="button" class="tab" data-tab="library">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+          <span class="tab-text">Library</span>
+        </button>
+        <button type="button" class="tab" data-tab="files">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>
+          <span class="tab-text">Files</span>
+        </button>
+        <button type="button" class="tab" data-tab="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+          <span class="tab-text">History</span>
+        </button>
+        <button type="button" class="tab" data-tab="account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          <span class="tab-text">Account</span>
+        </button>
       </nav>
 
       <section id="dashboard-tab" hidden>
@@ -56,18 +74,178 @@
           </div>
           <span id="dashboard-live-status" class="session-status dashboard-live-status" hidden>Session live · updating</span>
         </div>
-        <div id="dashboard-empty" class="dashboard-empty" hidden>
-          <h3>No active session</h3>
-          <p>Start a quiz session to see participation, answers, and results here.</p>
-          <button type="button" id="dashboard-open-session" class="primary">Open live session</button>
+
+        <div id="session-idle" class="session-idle">
+          <div id="dashboard-empty" class="dashboard-empty">
+            <p id="dashboard-status" class="eyebrow">No activity running</p>
+            <h3>Start a quiz</h3>
+            <p>Pick a quiz, load the class roster, and start one live activity. Students join from any device on the classroom network.</p>
+          </div>
+
+          <div class="session-setup-grid" id="dashboard-quick-start">
+            <section class="session-card session-setup-card" aria-labelledby="session-setup-title">
+              <div class="session-card-head">
+                <p class="session-step">Quick start</p>
+                <h3 id="session-setup-title">Start a new session</h3>
+                <p class="muted">Choose a quiz and upload the class roster.</p>
+              </div>
+
+              <div class="session-controls">
+                <label class="session-picker session-picker-quiz">Quiz
+                  <select id="session-quiz-select"></select>
+                </label>
+
+                <div class="session-picker roster-picker">
+                  <label for="session-roster-file">Student ID CSV</label>
+                  <input type="file" id="session-roster-file" accept=".csv,text/csv">
+                  <p id="roster-file-note" class="field-note" aria-live="polite">One student ID per row. First row may be a header.</p>
+                </div>
+              </div>
+
+              <p id="session-no-quizzes" class="session-inline-notice muted" hidden>
+                Save a quiz in the library first.
+              </p>
+              <p id="session-start-error" class="field-error" role="alert" hidden></p>
+
+              <div class="session-start-actions">
+                <button type="button" id="roster-template-button" class="ghost">Download template</button>
+                <button type="button" id="use-last-roster-button" class="ghost" hidden>Use last roster</button>
+                <button type="button" id="start-session-button" class="primary">Start session</button>
+              </div>
+            </section>
+
+            <aside class="session-card session-notes-card" aria-labelledby="session-notes-title">
+              <p class="session-step">Before you start</p>
+              <h3 id="session-notes-title">What students will see</h3>
+              <ul class="session-checklist">
+                <li><span class="session-check-dot" aria-hidden="true"></span><span>Students scan the QR code or open the join link on the same classroom network.</span></li>
+                <li><span class="session-check-dot" aria-hidden="true"></span><span>Only one session can be live at a time. Starting a session locks its quiz.</span></li>
+                <li><span class="session-check-dot" aria-hidden="true"></span><span>The roster powers the dashboard: who has joined, started, and submitted.</span></li>
+              </ul>
+            </aside>
+          </div>
+
+          <section class="session-card session-setup-card qna-quick-start" aria-labelledby="qna-quick-start-title">
+            <div class="session-card-head">
+              <p class="session-step">Q&amp;A</p>
+              <h3 id="qna-quick-start-title">Start a Q&amp;A board</h3>
+              <p class="muted">Students send anonymous questions with an optional name.</p>
+            </div>
+            <label>Title (optional)
+              <input id="qna-title-input" autocomplete="off" maxlength="120" placeholder="Ask the class">
+            </label>
+            <p id="qna-start-error" class="field-error" role="alert" hidden></p>
+            <div class="session-start-actions">
+              <button type="button" id="start-qna-button" class="primary">Start Q&amp;A</button>
+            </div>
+          </section>
+        </div>
+
+        <div id="session-live" hidden>
+          <div id="session-live-controls">
+            <div class="session-live-grid">
+              <section class="qr-plate" aria-labelledby="join-card-title">
+                <div class="qr-plate-head">
+                  <p class="qr-plate-label" id="join-card-title">Join details</p>
+                  <p class="qr-plate-sub">Students scan the code or use the link to join LAN-CLASS.</p>
+                </div>
+                <button type="button" id="session-qr-open" class="qr-expand" aria-label="Open full-screen join QR code">
+                  <span id="session-qr" class="qr" aria-hidden="true"></span>
+                </button>
+                <p class="qr-open-hint">Select the QR code to enlarge it</p>
+                <div class="join-url-block">
+                  <p class="join-url-label">Join link</p>
+                  <p class="join-url-row"><strong id="session-join-url" class="join-url"></strong></p>
+                  <button type="button" id="session-copy-url" class="copy-link">Copy link</button>
+                </div>
+              </section>
+
+              <section class="session-live-panel" aria-labelledby="session-live-title">
+                <div class="session-live-panel-head">
+                  <div>
+                    <p class="session-status">Session live - accepting submissions</p>
+                    <h3 id="session-live-title" class="session-live-title"></h3>
+                  </div>
+                  <p id="session-timer" class="session-timer" hidden>
+                    <span>Time remaining</span>
+                    <strong id="session-timer-value"></strong>
+                  </p>
+                </div>
+
+                <div class="session-live-body">
+                  <div id="session-participation">
+                    <p class="session-block-label">Participation</p>
+                    <div class="session-participation">
+                      <div class="participation-stat">
+                        <strong id="session-count-joined">0</strong>
+                        <span>Joined</span>
+                      </div>
+                      <div class="participation-stat">
+                        <strong id="session-count-in-progress">0</strong>
+                        <span>In progress</span>
+                      </div>
+                      <div class="participation-stat">
+                        <strong id="session-count-submitted">0</strong>
+                        <span>Submitted</span>
+                      </div>
+                    </div>
+                    <p id="session-count-total" class="participation-note">of 0 on the roster</p>
+                    <div class="participation-track" role="img" aria-label="No submissions yet">
+                      <span id="session-progress-fill" class="participation-fill"></span>
+                    </div>
+                  </div>
+
+                  <div class="session-live-actions">
+                    <div>
+                      <p class="session-block-label">Session actions</p>
+                      <p class="muted session-actions-note">Stopping ends the session for everyone who has not submitted yet.</p>
+                    </div>
+                    <button type="button" id="stop-session-button" class="danger">Stop session</button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
         </div>
 
         <div id="live-results" hidden>
+          <section id="poll-results" class="dashboard-section" aria-labelledby="poll-results-title" hidden>
+            <div class="dashboard-section-heading poll-live-actions">
+              <div>
+                <h3 id="poll-results-title">Live poll tally</h3>
+                <p id="poll-results-status" class="muted">Votes appear here as students vote.</p>
+              </div>
+              <button type="button" id="toggle-poll-results">Hide results</button>
+            </div>
+            <div id="poll-live-tally" class="poll-live-tally"></div>
+          </section>
+
+          <section id="qna-results" class="dashboard-section" aria-labelledby="qna-results-title" hidden>
+            <div class="dashboard-section-heading qna-live-head">
+              <div>
+                <h3 id="qna-results-title">Live Q&amp;A questions</h3>
+                <p id="qna-results-status" class="muted">Questions appear here as students send them.</p>
+              </div>
+              <button type="button" id="toggle-qna-submissions" hidden>Close submissions</button>
+            </div>
+            <p class="muted qna-privacy-note">
+              Device references come from a browser cookie. Blocking a device only applies to the current run &mdash; it is a speed bump, not an identity.
+            </p>
+            <p id="qna-empty" class="muted" hidden>No questions yet.</p>
+            <ol id="qna-submission-list" class="qna-live-list"></ol>
+          </section>
+
+          <div id="quiz-results">
           <div class="dashboard-metrics" aria-label="Session summary">
-            <div class="dashboard-metric"><span>Students joined</span><strong id="metric-participants">0</strong></div>
-            <div class="dashboard-metric"><span>Submitted</span><strong id="metric-submitted">0</strong></div>
+            <div class="dashboard-metric">
+              <span>Students joined</span>
+              <strong id="metric-participants">0</strong>
+              <small id="metric-roster-total" class="metric-note">of 0</small>
+            </div>
+            <div class="dashboard-metric"><span>Not started</span><strong id="metric-not-started">0</strong></div>
             <div class="dashboard-metric"><span>In progress</span><strong id="metric-in-progress">0</strong></div>
-            <div class="dashboard-metric"><span>Average score</span><strong id="metric-average-score">—</strong></div>
+            <div class="dashboard-metric"><span>Submitted</span><strong id="metric-submitted">0</strong></div>
+            <div class="dashboard-metric"><span>Average score</span><strong id="metric-average-score">–</strong></div>
           </div>
 
           <div class="dashboard-charts">
@@ -116,6 +294,23 @@
               <h3>Student roster</h3>
               <p class="muted">Select a student for their answer record</p>
             </div>
+            <div id="roster-filters" class="filter-row" role="group" aria-label="Filter the roster by status">
+              <button type="button" class="filter-chip filter-chip-active" data-filter="all" aria-pressed="true">
+                All <span id="filter-count-all">0</span>
+              </button>
+              <button type="button" class="filter-chip" data-filter="joined" aria-pressed="false">
+                Not started <span id="filter-count-joined">0</span>
+              </button>
+              <button type="button" class="filter-chip" data-filter="in_progress" aria-pressed="false">
+                In progress <span id="filter-count-in_progress">0</span>
+              </button>
+              <button type="button" class="filter-chip" data-filter="submitted" aria-pressed="false">
+                Submitted <span id="filter-count-submitted">0</span>
+              </button>
+              <button type="button" class="filter-chip" data-filter="left" aria-pressed="false">
+                Left LAN <span id="filter-count-left">0</span>
+              </button>
+            </div>
             <p id="roster-empty" class="muted" hidden>No participants yet.</p>
             <table id="roster-table" class="results-table" hidden>
               <caption>Live roster. Select a row for the full answer record.</caption>
@@ -123,25 +318,35 @@
               <tbody id="roster-body"></tbody>
             </table>
           </section>
-
-          <section id="drilldown" class="drilldown" hidden>
-            <div class="row-between">
-              <h3 id="drilldown-title"></h3>
-              <button type="button" id="drilldown-close-button">Close</button>
-            </div>
-            <p id="drilldown-meta" class="muted"></p>
-            <ol id="drilldown-questions" class="drilldown-questions"></ol>
-          </section>
+          </div>
         </div>
       </section>
 
       <section id="library-tab">
         <div id="library-view">
           <div class="section-head">
-            <h2>Your quizzes</h2>
-            <button type="button" id="new-quiz-button" class="primary">New quiz</button>
+            <div>
+              <h2>Library</h2>
+              <p class="muted">Saved quizzes and polls you can reuse.</p>
+            </div>
+            <div class="library-actions">
+              <button type="button" id="new-poll-button">New poll</button>
+              <button type="button" id="new-quiz-button" class="primary">New quiz</button>
+            </div>
           </div>
-          <p id="quiz-list-empty" class="muted" hidden>No quizzes yet. Create one to run a live session.</p>
+          <div id="library-filters" class="filter-row" role="group" aria-label="Filter library by type">
+            <button type="button" class="filter-chip filter-chip-active" data-library-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-chip" data-library-filter="quiz" aria-pressed="false">Quizzes</button>
+            <button type="button" class="filter-chip" data-library-filter="poll" aria-pressed="false">Polls</button>
+          </div>
+          <div id="quiz-list-empty" class="empty-state" hidden>
+            <h3>No items yet</h3>
+            <p>Create a quiz or poll to reuse in class.</p>
+            <div class="empty-actions">
+              <button type="button" id="empty-new-poll-button">New poll</button>
+              <button type="button" id="empty-new-quiz-button" class="primary">New quiz</button>
+            </div>
+          </div>
           <ul id="quiz-list" class="quiz-list"></ul>
         </div>
 
@@ -154,17 +359,26 @@
             </label>
             <p class="field-error" data-error-for="title" hidden></p>
 
-            <label>Time limit in minutes (blank for no limit)
+            <label id="quiz-time-limit-field">Time limit in minutes (blank for no limit)
               <input id="quiz-time-limit" data-field="time_limit_seconds" inputmode="numeric" autocomplete="off">
             </label>
-            <p class="field-error" data-error-for="time_limit_seconds" hidden></p>
+            <p id="quiz-time-limit-error" class="field-error" data-error-for="time_limit_seconds" hidden></p>
 
             <ol id="question-list" class="question-list"></ol>
-            <div><button type="button" id="add-question-button">Add question</button></div>
+            <div class="question-builder-actions">
+              <button type="button" id="add-question-button">Add question</button>
+              <div id="quiz-import-controls" hidden>
+                <button type="button" id="import-csv-button">Import CSV</button>
+                <button type="button" id="download-csv-template-button">Download CSV template</button>
+                <input id="quiz-csv-file" type="file" accept=".csv,text/csv" hidden>
+              </div>
+            </div>
+            <div id="quiz-import-error" class="import-errors" role="alert" hidden></div>
 
             <div class="row-between editor-actions">
               <div>
                 <button type="button" id="preview-quiz-button">Preview</button>
+                <button type="button" id="start-draft-poll-button" hidden>Start poll</button>
               </div>
               <div>
                 <button type="submit" id="save-quiz-button" class="primary">Save quiz</button>
@@ -175,61 +389,75 @@
         </div>
       </section>
 
-      <section id="session-tab" hidden>
-        <div id="session-idle">
-          <h2>Live session</h2>
-          <p class="section-lede">
-            Pick a quiz and start a session. Students scan the QR code to join from
-            any device on the classroom network.
-          </p>
-          <div class="session-controls">
-            <label class="session-picker">Quiz
-              <select id="session-quiz-select"></select>
+      <section id="files-tab" hidden>
+        <div class="section-head">
+          <div>
+            <h2>File library</h2>
+            <p class="section-lede">Share files with students over the LAN. Files stay available even during a live activity.</p>
+          </div>
+        </div>
+
+        <section class="dashboard-panel" aria-labelledby="file-upload-title" style="margin-bottom:1.25rem;">
+          <div class="dashboard-panel-heading">
+            <h3 id="file-upload-title">Upload a file</h3>
+            <p id="file-upload-limit" class="muted">Loading the upload limit…</p>
+          </div>
+          <form id="file-upload-form">
+            <label>File
+              <input id="file-input" name="file" type="file" required>
             </label>
-            <button type="button" id="start-session-button" class="primary">Start session</button>
-          </div>
-          <p id="session-no-quizzes" class="muted" hidden>
-            Save a quiz in the library first.
-          </p>
-        </div>
+            <label>Title (optional)
+              <input id="file-title" name="title" autocomplete="off" maxlength="200" placeholder="Shown to students">
+            </label>
+            <label>Description (optional)
+              <textarea id="file-description" name="description" rows="2" maxlength="1000" placeholder="What is this file?"></textarea>
+            </label>
+            <p id="file-upload-error" class="field-error" role="alert" hidden></p>
+            <div><button type="submit" id="file-upload-button" class="primary">Upload file</button></div>
+          </form>
+        </section>
 
-        <div id="session-live" hidden>
-          <div id="session-live-controls">
-            <div class="session-live-grid">
-              <div class="qr-plate">
-                <p class="qr-plate-label">Join code</p>
-                <button type="button" id="session-qr-open" class="qr-expand" aria-label="Open full-screen join QR code">
-                  <span id="session-qr" class="qr" aria-hidden="true"></span>
-                </button>
-                <p class="qr-open-hint">Select the QR code to enlarge it</p>
-                <p class="muted" style="margin: 0 0 0.4rem">Scan, or open</p>
-                <p style="margin: 0"><strong id="session-join-url" class="join-url"></strong></p>
-              </div>
-              <div>
-                <p class="session-status">Session live · accepting submissions</p>
-                <h3 id="session-live-title" class="session-live-title"></h3>
-                <div style="margin-top: 1.25rem">
-                  <button type="button" id="stop-session-button" class="danger">Stop session</button>
-                </div>
-              </div>
-            </div>
+        <section class="dashboard-section">
+          <div class="dashboard-section-heading">
+            <h3>Shared files</h3>
+            <p class="muted">Newest first. Students can download these from the class page.</p>
           </div>
-
-        </div>
+          <p id="files-empty" class="muted" hidden>No files uploaded yet.</p>
+          <table id="files-table" class="results-table" hidden>
+            <caption>Files shared with students.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Title</th>
+                <th scope="col">Description</th>
+                <th scope="col">Size</th>
+                <th scope="col">Uploaded</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="files-body"></tbody>
+          </table>
+        </section>
       </section>
 
       <section id="history-tab" hidden>
         <h2>Session history</h2>
         <p class="section-lede">
-          Finished and running sessions stay here until you delete them. Open any
-          session to review the full dashboard, or export it as CSV.
+          Review and export every ended activity run. Use the filter to find a
+          Quiz, Poll, or Q&amp;A, or delete an ended run and its results.
         </p>
-        <p id="history-empty" class="muted" hidden>No sessions yet.</p>
+        <div id="history-filters" class="filter-row" role="group" aria-label="Filter history by activity type">
+          <button type="button" class="filter-chip filter-chip-active" data-history-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-chip" data-history-filter="quiz" aria-pressed="false">Quiz</button>
+          <button type="button" class="filter-chip" data-history-filter="poll" aria-pressed="false">Poll</button>
+          <button type="button" class="filter-chip" data-history-filter="qna" aria-pressed="false">Q&amp;A</button>
+        </div>
+        <p id="history-empty" class="muted" hidden>No activity runs match this filter.</p>
         <table id="history-table" class="results-table" hidden>
-          <caption>Table 3 — Sessions on this machine.</caption>
+          <caption>Sessions on this machine.</caption>
           <thead>
             <tr>
-              <th scope="col">Quiz</th>
+              <th scope="col">Activity</th>
+              <th scope="col">Type</th>
               <th scope="col">Started</th>
               <th scope="col">Ended</th>
               <th scope="col">Students</th>
@@ -257,16 +485,37 @@
       </section>
     </section>
 
-    <p id="error-message" role="alert" hidden></p>
+    <div id="error-message" class="notice" role="alert" hidden>
+      <span id="error-message-text"></span>
+      <button type="button" id="error-message-close" class="notice-close" aria-label="Dismiss message">Close</button>
+    </div>
   </main>
   <dialog id="session-qr-dialog" class="session-qr-dialog" aria-labelledby="session-qr-title">
     <div class="session-qr-dialog-head">
-      <h2 id="session-qr-title">Scan to join</h2>
+      <h2 id="session-qr-title">Scan to join LAN-CLASS</h2>
       <button type="button" id="session-qr-close" aria-label="Close enlarged QR code">Close</button>
     </div>
     <div class="session-qr-dialog-content">
       <div id="session-qr-large" class="qr qr-large" aria-label="Session join QR code"></div>
       <p class="session-qr-dialog-url" id="session-qr-dialog-url"></p>
+    </div>
+  </dialog>
+  <dialog id="drilldown" class="drilldown" aria-labelledby="drilldown-title">
+    <div class="drilldown-head">
+      <div>
+        <h3 id="drilldown-title"></h3>
+        <p id="drilldown-meta" class="muted"></p>
+      </div>
+      <button type="button" id="drilldown-close-button">Close</button>
+    </div>
+    <ol id="drilldown-questions" class="drilldown-questions"></ol>
+  </dialog>
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-message"></p>
+    <div class="confirm-actions">
+      <button type="button" id="confirm-cancel">Cancel</button>
+      <button type="button" id="confirm-accept" class="danger">Confirm</button>
     </div>
   </dialog>
   <script src="/static/js/admin.js"></script>

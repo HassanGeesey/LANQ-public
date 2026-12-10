@@ -1,5 +1,7 @@
 import sqlite3
 
+from lanq.polling import poll_dashboard_payload
+from lanq.qna import qna_dashboard_payload
 from lanq.sessions import session_payload, snapshot_of
 from lanq.students import saved_answers
 
@@ -53,6 +55,8 @@ def accuracy_stats(
 def participant_status(
     participant: sqlite3.Row, saved: list[tuple[int, int]], snapshot: dict
 ) -> tuple[str, int | None]:
+    if participant["finalized_by"] == "leave":
+        return "left", None
     if participant["submitted_at"] is not None:
         return "submitted", int(participant["score"] or 0)
     if saved:
@@ -67,7 +71,8 @@ def answers_by_participant(
     for row in conn.execute(
         "SELECT a.participant_id, a.question_id, a.chosen_index"
         " FROM answers a JOIN participants p ON p.id = a.participant_id"
-        " WHERE p.session_id = ?",
+        " WHERE p.session_id = ?"
+        " AND (p.finalized_by IS NULL OR p.finalized_by != 'leave')",
         (session_id,),
     ):
         answers.setdefault(int(row["participant_id"]), []).append(
@@ -84,7 +89,7 @@ def roster_entries(
     snapshot = snapshot_of(session)
     roster: list[dict] = []
     for participant in conn.execute(
-        "SELECT id, student_id, name, joined_at, submitted_at, score"
+        "SELECT id, student_id, name, joined_at, submitted_at, score, finalized_by"
         " FROM participants WHERE session_id = ? ORDER BY joined_at, id",
         (int(session["id"]),),
     ):
@@ -105,6 +110,10 @@ def roster_entries(
 
 
 def dashboard_payload(conn: sqlite3.Connection, session: sqlite3.Row) -> dict:
+    if str(session["type"]) == "poll":
+        return poll_dashboard_payload(conn, session)
+    if str(session["type"]) == "qna":
+        return qna_dashboard_payload(conn, session)
     snapshot = snapshot_of(session)
     session_id = int(session["id"])
     answers = answers_by_participant(conn, session_id)
@@ -133,7 +142,11 @@ def dashboard_payload(conn: sqlite3.Connection, session: sqlite3.Row) -> dict:
     return {
         "session": session_payload(session),
         "roster": roster,
-        "accuracy": accuracy_stats(snapshot, answers, len(roster)),
+        "accuracy": accuracy_stats(
+            snapshot,
+            answers,
+            sum(1 for entry in roster if entry["status"] != "left"),
+        ),
         "leaderboard": leaderboard,
     }
 
@@ -142,7 +155,7 @@ def drilldown_payload(
     conn: sqlite3.Connection, session: sqlite3.Row, participant_id: int
 ) -> dict | None:
     participant = conn.execute(
-        "SELECT id, student_id, name, joined_at, submitted_at, score"
+        "SELECT id, student_id, name, joined_at, submitted_at, score, finalized_by"
         " FROM participants WHERE id = ? AND session_id = ?",
         (participant_id, int(session["id"])),
     ).fetchone()

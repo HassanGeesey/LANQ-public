@@ -10,6 +10,7 @@ from tests.helpers import (
     correct_texts,
     joined_student,
     live,
+    ROSTER_CSV,
     submit,
     wrong_position,
 )
@@ -67,13 +68,15 @@ def test_history_lists_sessions_newest_first_with_their_counts(
     student: Callable[[], TestClient],
 ) -> None:
     first = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": capitals_quiz["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": capitals_quiz["id"], "csv_text": ROSTER_CSV},
     ).json()
     joined_student(student, student_id="s-one", name="One")
     assert admin_client.post("/api/admin/sessions/stop").status_code == 200
 
     second = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": capitals_quiz["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": capitals_quiz["id"], "csv_text": ROSTER_CSV},
     ).json()
     assert admin_client.post("/api/admin/sessions/stop").status_code == 200
 
@@ -93,14 +96,46 @@ def test_history_lists_sessions_newest_first_with_their_counts(
     assert top["participant_count"] == 0
 
 
-def test_history_includes_the_active_session(
+def test_history_excludes_the_active_session(
     admin_client: TestClient, running_session: dict
 ) -> None:
-    [entry] = history(admin_client)
+    assert history(admin_client) == []
 
-    assert entry["id"] == running_session["id"]
-    assert entry["status"] == "active"
-    assert entry["ended_at"] is None
+
+def test_history_filter_accepts_each_activity_type(
+    admin_client: TestClient,
+    running_session: dict,
+) -> None:
+    assert admin_client.post("/api/admin/sessions/stop").status_code == 200
+
+    poll = admin_client.post(
+        "/api/admin/polls/start",
+        json={
+            "title": "Mood",
+            "type": "poll",
+            "questions": [{"text": "How?", "options": [{"text": "Good"}, {"text": "Bad"}]}],
+        },
+    )
+    assert poll.status_code == 201, poll.text
+    assert admin_client.post("/api/admin/sessions/stop").status_code == 200
+
+    qna = admin_client.post("/api/admin/qna/start", json={"title": "Questions"})
+    assert qna.status_code == 201, qna.text
+    assert admin_client.post("/api/admin/sessions/stop").status_code == 200
+
+    assert {
+        entry["type"]
+        for entry in admin_client.get("/api/admin/sessions/history?type=quiz").json()
+    } == {"quiz"}
+    assert {
+        entry["type"]
+        for entry in admin_client.get("/api/admin/sessions/history?type=poll").json()
+    } == {"poll"}
+    assert {
+        entry["type"]
+        for entry in admin_client.get("/api/admin/sessions/history?type=qna").json()
+    } == {"qna"}
+    assert admin_client.get("/api/admin/sessions/history?type=file").status_code == 422
 
 
 def test_historical_dashboard_matches_the_live_dashboard_for_the_same_session(
@@ -241,7 +276,8 @@ def test_historical_drill_down_rejects_participants_of_other_sessions(
     student: Callable[[], TestClient],
 ) -> None:
     first = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": capitals_quiz["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": capitals_quiz["id"], "csv_text": ROSTER_CSV},
     ).json()
     joined_student(student, student_id="s-old", name="Old")
     participant_id = roster_participant(admin_client, "s-old")
@@ -258,7 +294,7 @@ def test_deleting_the_active_session_is_refused(
 
     assert response.status_code == 409
     assert "stop" in response.json()["detail"].lower()
-    assert history(admin_client)[0]["status"] == "active"
+    assert history(admin_client) == []
 
 
 def test_deleting_a_session_cascades_to_participants_and_answers(
@@ -305,7 +341,8 @@ def test_deleting_a_session_leaves_the_quiz_in_the_library(
     library = admin_client.get("/api/admin/quizzes").json()
     assert capitals_quiz["id"] in {quiz["id"] for quiz in library}
     restarted = admin_client.post(
-        "/api/admin/sessions", json={"quiz_id": capitals_quiz["id"]}
+        "/api/admin/sessions",
+        json={"quiz_id": capitals_quiz["id"], "csv_text": ROSTER_CSV},
     )
     assert restarted.status_code == 201
 
@@ -316,6 +353,7 @@ def test_admin_page_renders_the_history_view(client: TestClient) -> None:
     assert response.status_code == 200
     for element_id in (
         "history-tab",
+        "history-filters",
         "history-empty",
         "history-table",
         "history-body",

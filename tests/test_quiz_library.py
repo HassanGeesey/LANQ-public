@@ -71,6 +71,7 @@ def test_create_read_and_list_quiz_round_trip(admin_client: TestClient) -> None:
         {
             "id": body["id"],
             "title": "Photosynthesis",
+            "type": "quiz",
             "time_limit_seconds": None,
             "created_at": body["created_at"],
             "question_count": 1,
