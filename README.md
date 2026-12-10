@@ -7,6 +7,10 @@ code. Pages, scripts, and styles are all served locally — no CDNs, no external
 The toolkit is built around quizzes, polls, Q&A, and a shared file library. This guide
 covers running a quiz.
 
+## Demo
+
+<video src="./demo.mp4" controls width="720"></video>
+
 ## Requirements
 
 - Python 3.11+
