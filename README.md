@@ -9,8 +9,6 @@ covers running a quiz.
 
 ## Demo
 
-<iframe width="1059" height="595" src="https://www.youtube.com/embed/tVaFVPMswQY" title="LAN-CLASS demo" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-
 [Watch the demo on YouTube](https://youtu.be/tVaFVPMswQY)
 
 ## Requirements
