@@ -9,7 +9,7 @@ covers running a quiz.
 
 ## Demo
 
-<video src="./demo.mp4" controls width="720"></video>
+[Watch the demo](https://youtu.be/tVaFVPMswQY)
 
 ## Requirements
 
