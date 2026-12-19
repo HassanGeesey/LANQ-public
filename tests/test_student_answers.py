@@ -151,7 +151,7 @@ def test_submitting_all_correct_choices_scores_full_marks(
     response = submit(client)
 
     assert response.status_code == 200
-    assert response.json() == {"state": "submitted", "score": 5}
+    assert response.json() == {"state": "submitted", "score": 5, "question_count": 5}
 
 
 def test_submitting_all_wrong_choices_scores_zero(
@@ -173,7 +173,7 @@ def test_submitting_all_wrong_choices_scores_zero(
     response = submit(client)
 
     assert response.status_code == 200
-    assert response.json() == {"state": "submitted", "score": 0}
+    assert response.json() == {"state": "submitted", "score": 0, "question_count": 5}
 
 
 def test_mixed_answers_score_partially(
@@ -197,7 +197,7 @@ def test_mixed_answers_score_partially(
 
     response = submit(client)
 
-    assert response.json() == {"state": "submitted", "score": 2}
+    assert response.json() == {"state": "submitted", "score": 2, "question_count": 5}
 
 
 def test_a_second_submit_returns_the_same_submitted_state_without_changes(
@@ -216,7 +216,7 @@ def test_a_second_submit_returns_the_same_submitted_state_without_changes(
     third = submit(client)
 
     assert first.status_code == 200
-    assert first.json() == {"state": "submitted", "score": 5}
+    assert first.json() == {"state": "submitted", "score": 5, "question_count": 5}
     assert second.json() == first.json()
     assert third.json() == first.json()
 

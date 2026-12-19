@@ -254,15 +254,6 @@ def _board_rows(
         " FROM qna_submissions WHERE run_id = ?",
         (run_id,),
     ).fetchall()
-    # Rank by like count desc, then newest submission first on ties.
-    rows.sort(
-        key=lambda row: (
-            counts.get(int(row["id"]), 0),
-            str(row["submitted_at"]),
-            int(row["id"]),
-        ),
-        reverse=True,
-    )
     board = [
         {
             "id": int(row["id"]),
@@ -277,6 +268,8 @@ def _board_rows(
         }
         for row in rows
     ]
+    # Rank by like count desc, then newest submission first on ties.
+    board.sort(key=lambda item: (int(item["like_count"]), str(item["submitted_at"]), int(item["id"])), reverse=True)
     return board
 
 

@@ -7,10 +7,6 @@ code. Pages, scripts, and styles are all served locally — no CDNs, no external
 The toolkit is built around quizzes, polls, Q&A, and a shared file library. This guide
 covers running a quiz.
 
-## Demo
-
-[Watch the demo on YouTube](https://youtu.be/tVaFVPMswQY)
-
 ## Requirements
 
 - Python 3.11+
@@ -81,10 +77,9 @@ editable again.
 
 1. Start the app with the single command above.
 2. Open `http://<your-machine-ip>:8000/admin` and create the teacher account on first run.
-3. In the **Quiz library** tab, create or edit a quiz. In the quiz editor, use **Import
-   CSV** to load questions from a file, or download the CSV template to see its format.
-   Use **Preview** to open a student-style page that shuffles the questions and options
-   but does not create a participant or save any answers.
+3. In the **Quiz library** tab, create or edit a quiz. Use **Preview** to open a
+   student-style page that shuffles the questions and options but does not create a
+   participant or save any answers.
 4. Switch to **Live session**, choose a quiz, and press **Start session**.
 5. Students scan the QR code or open the join URL shown in the session panel.
 

@@ -133,7 +133,10 @@ def get_state(
     state = student_state(conn, token)
     result: dict[str, str | int] = {"state": state}
     if state == "submitted" and participant is not None:
+        session = fetch_session(conn, int(participant["session_id"]))
+        snapshot = snapshot_of(session) if session is not None else {"questions": []}
         result["score"] = int(participant["score"] or 0)
+        result["question_count"] = len(snapshot["questions"])
     return result
 
 
@@ -316,12 +319,18 @@ def post_join(
 
     token = request.cookies.get(PARTICIPANT_COOKIE)
     entered_id = body.student_id.strip()
-    student_id = roster_student_id(active, entered_id)
-    if student_id is None:
-        raise HTTPException(status_code=403, detail=ID_NOT_ON_ROSTER)
-    name = body.name.strip()
     session_id = int(active["id"])
     participant = participant_by_token(conn, token)
+    student_id = roster_student_id(conn, active, entered_id)
+    if student_id is None:
+        if (
+            participant is None
+            or int(participant["session_id"]) != session_id
+            or str(participant["student_id"]).casefold() != entered_id.casefold()
+        ):
+            raise HTTPException(status_code=403, detail=ID_NOT_ON_ROSTER)
+        student_id = str(participant["student_id"])
+    name = body.name.strip()
     if participant is not None:
         state = game_state(conn, active, participant)
         if state == "left":
@@ -381,12 +390,16 @@ def post_submit(
 ) -> dict[str, str | int]:
     participant, active, state = joined_game_state(request, conn)
     if state == "submitted":
+        session = fetch_session(conn, int(participant["session_id"]))
+        snapshot = snapshot_of(session) if session is not None else {"questions": []}
         return {
             "state": "submitted",
             "score": int(participant["score"] or 0),
+            "question_count": len(snapshot["questions"]),
         }
     if state != "quiz":
         game_state_error(state)
     assert active is not None
-    score = finalize_and_grade(conn, participant, snapshot_of(active))
-    return {"state": "submitted", "score": score}
+    snapshot = snapshot_of(active)
+    score = finalize_and_grade(conn, participant, snapshot)
+    return {"state": "submitted", "score": score, "question_count": len(snapshot["questions"])}

@@ -14,6 +14,7 @@ from lanq.export import csv_text, export_filename
 from lanq.network import join_url
 from lanq.qr import qr_svg
 from lanq.roster import ROSTER_VALIDATION_FAILED, RosterError
+from lanq.roster_storage import fetch_roster
 from lanq.sessions import (
     NO_ACTIVE_SESSION,
     SESSION_ALREADY_ACTIVE,
@@ -39,14 +40,31 @@ def post_session(
 ) -> dict:
     if active_session(conn) is not None:
         raise HTTPException(status_code=409, detail=SESSION_ALREADY_ACTIVE)
+    if body.roster_id is None and body.csv_text is None:
+        raise HTTPException(
+            status_code=422,
+            detail=validation_detail(
+                "Validation failed",
+                [{"field": "csv_text", "message": "Field required"}],
+            ),
+        )
+    if body.roster_id is not None and fetch_roster(conn, body.roster_id) is None:
+        raise HTTPException(status_code=404, detail="Roster not found")
     try:
-        session_id = create_session(conn, body.quiz_id, body.csv_text)
+        session_id = create_session(
+            conn,
+            body.quiz_id,
+            body.csv_text,
+            body.roster_id,
+            body.save_roster_name,
+        )
     except RosterError as exc:
         raise HTTPException(
             status_code=422,
             detail=validation_detail(ROSTER_VALIDATION_FAILED, exc.errors),
         ) from None
     except sqlite3.IntegrityError:
+        conn.rollback()
         raise HTTPException(
             status_code=409, detail=SESSION_ALREADY_ACTIVE
         ) from None
@@ -54,7 +72,7 @@ def post_session(
         raise HTTPException(status_code=404, detail="Quiz not found")
     row = fetch_session(conn, session_id)
     assert row is not None
-    return session_payload(row)
+    return session_payload(row, conn)
 
 
 @router.post("/stop")
@@ -62,7 +80,7 @@ def stop_session(conn: sqlite3.Connection = Depends(get_db)) -> dict:
     stopped = lifecycle.stop_session(conn)
     if stopped is None:
         raise HTTPException(status_code=409, detail=NO_ACTIVE_SESSION)
-    return session_payload(stopped)
+    return session_payload(stopped, conn)
 
 
 @router.get("/current")
@@ -72,7 +90,7 @@ def get_current_session(
     row = active_session(conn)
     url = join_url()
     return {
-        "session": session_payload(row) if row is not None else None,
+        "session": session_payload(row, conn) if row is not None else None,
         "join_url": url,
         "qr_svg": qr_svg(url),
     }

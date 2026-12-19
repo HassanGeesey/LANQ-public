@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from lanq.db import init_db
 from lanq.paths import DEFAULT_DB_PATH, STATIC_DIR, files_dir
-from lanq.routers import admin, files, polls, qna, quizzes, sessions, students
+from lanq.routers import admin, files, polls, qna, quizzes, rosters, sessions, students
 from lanq.validation import VALIDATION_FAILED, field_path, validation_detail
 
 
@@ -22,6 +22,7 @@ def create_app(
     app.state.files_dir = files_dir_path if files_dir_path is not None else files_dir()
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(admin.router)
+    app.include_router(rosters.router)
     app.include_router(quizzes.router)
     app.include_router(polls.router)
     app.include_router(qna.router)

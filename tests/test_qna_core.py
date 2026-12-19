@@ -196,6 +196,7 @@ def test_qna_pages_expose_the_form_counter_and_teacher_board(
     assert 'id="start-qna-button"' in admin_page
     assert 'id="qna-results"' in admin_page
     assert 'id="qna-submission-list"' in admin_page
+ 
 
 def test_student_board_ranks_by_likes_then_newest_and_allows_toggle(
     admin_client: TestClient, student: Callable[[], TestClient]
@@ -320,7 +321,7 @@ def test_deleting_submission_or_run_removes_likes(
 def live_payload_like_counts(admin_client: TestClient) -> dict[int, int]:
     data = admin_client.get("/api/admin/sessions/live").json()
     return {entry["id"]: entry["like_count"] for entry in data["submissions"]}
-
+ 
 
 def test_qna_student_page_exposes_board_and_privacy_copy(client: TestClient) -> None:
     page = client.get("/").text

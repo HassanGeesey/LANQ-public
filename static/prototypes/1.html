@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>LAN-CLASS — Prototype 01 · Aer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas: #f2f7fe;
+    --surface: #ffffff;
+    --surface-tint: #eaf2fd;
+    --ink: #10213a;
+    --ink-soft: #46586f;
+    --ink-faint: #66788f;
+    --line: #dde8f5;
+    --line-strong: #c6d7ea;
+    --blue: #1d6fe8;
+    --blue-dark: #0d54b8;
+    --blue-wash: #e6f0fe;
+    --green: #17795e;
+    --green-wash: #e3f3ee;
+    --red: #b42318;
+    --red-wash: #fbe9e7;
+    --amber: #9a5b00;
+    --amber-wash: #fdf1dd;
+    --radius-lg: 18px;
+    --radius: 12px;
+    --radius-sm: 9px;
+    --shadow: 0 1px 2px rgba(16, 33, 58, .05), 0 10px 28px -18px rgba(16, 33, 58, .28);
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+    --rail: 252px;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-color: var(--line-strong) var(--canvas); }
+  ::selection { background: #cfe1fb; color: var(--ink); }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    caret-color: var(--blue);
+    min-height: 100vh;
+    padding-bottom: 92px;
+  }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  a { color: var(--blue-dark); text-underline-offset: .18em; }
+  table { border-collapse: collapse; width: 100%; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- shell ---------- */
+  .app { display: flex; min-height: 100vh; }
+  .rail {
+    width: var(--rail);
+    flex: 0 0 var(--rail);
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 22px 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 2px 6px; }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 11px;
+    background: var(--blue);
+    display: grid; place-items: center;
+    color: #fff;
+    box-shadow: 0 6px 14px -8px rgba(29, 111, 232, .8);
+  }
+  .brand-name { font-size: 17px; font-weight: 750; letter-spacing: .12em; line-height: 1; }
+  .brand-sub { display: block; margin-top: 4px; font-size: 11px; color: var(--ink-faint); letter-spacing: .02em; }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav-label {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em;
+    color: var(--ink-faint); padding: 0 10px 8px; font-weight: 600;
+  }
+  .nav button {
+    display: flex; align-items: center; gap: 11px;
+    width: 100%;
+    border: 0; background: transparent;
+    padding: 10px 11px;
+    border-radius: 10px;
+    color: var(--ink-soft);
+    font-size: 13.5px; font-weight: 550;
+    text-align: left;
+    transition: background .16s, color .16s;
+  }
+  .nav button svg { width: 18px; height: 18px; flex: none; opacity: .85; }
+  .nav button:hover { background: var(--canvas); color: var(--ink); }
+  .nav button[aria-current="page"] { background: var(--blue-wash); color: var(--blue-dark); font-weight: 650; }
+  .nav button[aria-current="page"] svg { opacity: 1; }
+  .nav-count {
+    margin-left: auto; font-family: var(--mono); font-size: 11px;
+    background: var(--surface-tint); color: var(--blue-dark);
+    border-radius: 999px; padding: 1px 7px;
+  }
+  .rail-foot { margin-top: auto; display: grid; gap: 12px; }
+  .live-mini {
+    background: var(--blue-wash);
+    border: 1px solid #d3e4fb;
+    border-radius: var(--radius);
+    padding: 13px 14px;
+  }
+  .live-mini .row { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--blue-dark); }
+  .live-mini p { margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.35; }
+  .live-mini small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-faint); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(23, 121, 94, .14); }
+  .dot.pulse { animation: pulse 2.4s ease-out infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(23, 121, 94, .35); }
+    70% { box-shadow: 0 0 0 7px rgba(23, 121, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(23, 121, 94, 0); }
+  }
+  .rail-user { display: flex; align-items: center; gap: 10px; padding: 4px 6px; font-size: 12.5px; color: var(--ink-soft); }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--blue-wash); color: var(--blue-dark);
+    display: grid; place-items: center;
+    font-size: 11.5px; font-weight: 700;
+  }
+  .rail-user strong { display: block; color: var(--ink); font-size: 12.5px; font-weight: 650; }
+  .rail-user span { font-size: 11px; color: var(--ink-faint); }
+
+  .shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    height: 62px;
+    display: flex; align-items: center; gap: 18px;
+    padding: 0 clamp(20px, 3vw, 40px);
+    background: rgba(255, 255, 255, .72);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: saturate(1.2);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .context { font-size: 12.5px; color: var(--ink-faint); display: flex; align-items: center; gap: 9px; }
+  .context strong { color: var(--ink); font-weight: 600; }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+  .offline { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 8px; }
+  .top-name { font-size: 12.5px; color: var(--ink-soft); }
+  .top-name strong { color: var(--ink); font-weight: 650; }
+
+  .content { width: 100%; max-width: 1240px; margin: 0 auto; padding: clamp(22px, 3vw, 38px) clamp(18px, 3vw, 40px) 40px; }
+  .view { animation: rise .34s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .view, .dot.pulse, .bar span { animation: none !important; transition: none !important; }
+  }
+
+  /* ---------- primitives ---------- */
+  .page-head { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; margin-bottom: 24px; }
+  .page-head h1 { font-size: clamp(24px, 2.4vw, 31px); font-weight: 720; letter-spacing: -.025em; line-height: 1.15; }
+  .page-head .lede { margin-top: 6px; font-size: 13.5px; color: var(--ink-faint); max-width: 62ch; }
+  .page-actions { margin-left: auto; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .status {
+    display: inline-flex; align-items: center; gap: 7px;
+    border-radius: 999px; padding: 4px 11px;
+    font-size: 11.5px; font-weight: 650; letter-spacing: .01em;
+    background: var(--surface-tint); color: var(--ink-soft);
+  }
+  .status.live { background: var(--green-wash); color: var(--green); }
+  .status.ready { background: var(--blue-wash); color: var(--blue-dark); }
+  .status.ended { background: #eef1f5; color: var(--ink-faint); }
+  .status.progress { background: var(--amber-wash); color: var(--amber); }
+  .btn {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 7px;
+    transition: background .15s, border-color .15s, transform .15s;
+  }
+  .btn:hover { border-color: #a9c3e0; background: #fbfdff; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 8px 18px -12px rgba(29, 111, 232, .9); }
+  .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-soft); }
+  .btn.ghost:hover { background: var(--surface-tint); border-color: transparent; }
+  .btn.danger { background: #fff; border-color: #ecc7c3; color: var(--red); }
+  .btn.danger:hover { background: var(--red-wash); }
+  .btn.small { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+  .btn svg { width: 15px; height: 15px; }
+
+  .panel {
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+  }
+  .panel-head { display: flex; align-items: baseline; gap: 12px; padding: 18px 20px 0; }
+  .panel-head h2, .panel-head h3 { font-size: 14.5px; font-weight: 680; letter-spacing: -.01em; }
+  .panel-head p { font-size: 12px; color: var(--ink-faint); }
+  .panel-head .right { margin-left: auto; font-size: 12px; color: var(--ink-faint); }
+  .panel-body { padding: 16px 20px 20px; }
+
+  /* ---------- dashboard ---------- */
+  .dash-head h1 { display: inline; }
+  .dash-meta { display: flex; align-items: center; gap: 14px; margin-top: 9px; font-size: 12.5px; color: var(--ink-faint); flex-wrap: wrap; }
+  .dash-meta .sep { width: 1px; height: 12px; background: var(--line-strong); }
+  .metric-band { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 18px; overflow: hidden; }
+  .metric { padding: 18px 22px 20px; border-left: 1px solid var(--line); }
+  .metric:first-child { border-left: 0; }
+  .metric span { display: block; font-size: 11.5px; color: var(--ink-faint); font-weight: 560; }
+  .metric strong { display: block; margin-top: 4px; font-size: 27px; font-weight: 720; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .metric strong small { font-size: 13px; font-weight: 600; color: var(--ink-faint); letter-spacing: 0; }
+  .metric .delta { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--green); font-weight: 600; }
+
+  .dash-grid { display: grid; grid-template-columns: minmax(280px, .82fr) minmax(0, 1.7fr); gap: 18px; margin-bottom: 18px; }
+  .outcomes { display: flex; align-items: center; gap: 20px; padding: 8px 20px 22px; }
+  .donut {
+    width: 132px; height: 132px; flex: none; border-radius: 50%;
+    background: conic-gradient(from -90deg, var(--green) 0 255deg, var(--red) 255deg 336deg, #cddaea 336deg 360deg);
+    display: grid; place-items: center; position: relative;
+  }
+  .donut::after { content: ""; position: absolute; inset: 14px; background: var(--surface); border-radius: 50%; }
+  .donut-center { position: relative; z-index: 1; text-align: center; }
+  .donut-center strong { display: block; font-size: 25px; font-weight: 720; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .donut-center span { font-size: 10.5px; color: var(--ink-faint); }
+  .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; flex: 1; }
+  .legend li { display: grid; grid-template-columns: 9px 1fr auto; align-items: center; gap: 9px; font-size: 12.5px; color: var(--ink-soft); }
+  .legend i { width: 9px; height: 9px; border-radius: 3px; }
+  .legend strong { font-size: 13px; font-weight: 680; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+  .chart { padding: 20px 20px 14px; }
+  .chart-grid { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; height: 168px; align-items: end; }
+  .chart-grid::before, .chart-grid::after {
+    content: ""; position: absolute; left: 0; right: 0; height: 1px;
+    background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px);
+  }
+  .chart-grid::before { top: 0; }
+  .chart-grid::after { top: 50%; }
+  .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; position: relative; z-index: 1; }
+  .bar em { font-style: normal; font-size: 11px; color: var(--ink-soft); font-weight: 620; font-variant-numeric: tabular-nums; }
+  .bar span {
+    width: 100%; max-width: 34px;
+    background: var(--blue);
+    border-radius: 6px 6px 3px 3px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
+    animation: grow .7s cubic-bezier(.2, .8, .2, 1) both;
+    transform-origin: bottom;
+  }
+  .bar.low span { background: #6f9fe8; }
+  @keyframes grow { from { transform: scaleY(.1); opacity: .4; } to { transform: none; opacity: 1; } }
+  .chart-labels { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; margin-top: 8px; }
+  .chart-labels span { text-align: center; font-size: 10.5px; color: var(--ink-faint); font-family: var(--mono); }
+  .chart-foot { margin-top: 10px; font-size: 11.5px; color: var(--ink-faint); }
+
+  .lower-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, .9fr); gap: 18px; }
+  .table-wrap { overflow: auto; }
+  table.ledger th {
+    text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--ink-faint); font-weight: 650; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  table.ledger td { padding: 11px 16px; border-bottom: 1px solid #edf3fa; font-size: 12.5px; color: var(--ink-soft); }
+  table.ledger tbody tr:last-child td { border-bottom: 0; }
+  table.ledger tbody tr:hover { background: #f8fbff; }
+  table.ledger td.name { color: var(--ink); font-weight: 600; }
+  table.ledger .num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 11.5px; color: var(--ink-soft); }
+  .rank { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); }
+  .score { font-variant-numeric: tabular-nums; font-weight: 680; color: var(--ink); }
+  .avatar-cell { display: flex; align-items: center; gap: 10px; }
+  .avatar.sm { width: 27px; height: 27px; font-size: 10px; }
+  .row-link { border: 0; background: none; padding: 0; color: var(--blue-dark); font-size: 12px; font-weight: 620; }
+  .row-link:hover { text-decoration: underline; }
+
+  /* ---------- library ---------- */
+  .list-panel { padding: 6px 0; }
+  .quiz-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 170px 120px 190px;
+    gap: 18px; align-items: center;
+    padding: 16px 22px;
+    border-top: 1px solid #eef4fb;
+  }
+  .quiz-row:first-child { border-top: 0; }
+  .quiz-row:hover { background: #f8fbff; }
+  .quiz-title { font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
+  .quiz-sub { margin-top: 3px; font-size: 12px; color: var(--ink-faint); display: flex; gap: 8px; flex-wrap: wrap; }
+  .quiz-sub span { display: inline-flex; align-items: center; gap: 5px; }
+  .quiz-sub .sep { color: var(--line-strong); }
+  .quiz-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .quiz-meta { font-size: 12px; color: var(--ink-soft); }
+  .quiz-meta strong { display: block; color: var(--ink); font-weight: 620; font-size: 12.5px; }
+  .quiz-meta span { font-size: 11.5px; color: var(--ink-faint); }
+
+  /* ---------- editor ---------- */
+  .editor-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  .editor-head h1 { font-size: 26px; font-weight: 720; letter-spacing: -.025em; }
+  .editor-head p { margin-top: 5px; font-size: 13px; color: var(--ink-faint); }
+  .editor-head .page-actions { margin-left: auto; }
+  .form-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .field { display: block; margin-bottom: 16px; }
+  .field > span { display: block; font-size: 12px; font-weight: 620; color: var(--ink-soft); margin-bottom: 6px; }
+  .field input, .field select {
+    width: 100%; border: 1px solid var(--line-strong); border-radius: 10px;
+    padding: 10px 12px; background: #fff; font-size: 13.5px;
+  }
+  .field input:focus, .field select:focus { outline: 2px solid var(--blue); outline-offset: 1px; border-color: transparent; }
+  .field .hint { margin-top: 5px; font-size: 11.5px; color: var(--ink-faint); }
+  .q-block { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; background: #fcfdff; }
+  .q-block-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .q-num { font-family: var(--mono); font-size: 10.5px; color: var(--blue-dark); background: var(--blue-wash); padding: 2px 8px; border-radius: 999px; font-weight: 650; }
+  .q-block-top .row-link { margin-left: auto; color: var(--ink-faint); }
+  .option-row { display: grid; grid-template-columns: 18px 1fr; gap: 9px; align-items: center; margin-top: 7px; }
+  .option-row input[type="radio"] { accent-color: var(--blue); width: 15px; height: 15px; }
+  .option-row input[type="text"] { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; background: #fff; }
+  .option-row input[type="text"]:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .editor-side { position: sticky; top: 84px; }
+
+  /* ---------- live ---------- */
+  .live-grid { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .qr-panel { padding: 22px; }
+  .qr-plate {
+    border: 1px solid var(--line); border-radius: 14px; background: #fff;
+    padding: 18px; display: grid; place-items: center;
+    box-shadow: inset 0 0 0 6px #f7faff;
+  }
+  .qr { width: 232px; height: 232px; display: block; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .join-url {
+    margin-top: 16px; display: flex; align-items: center; gap: 8px;
+    background: var(--surface-tint); border: 1px solid #dbe8f9;
+    border-radius: 10px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 12px; color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .join-url button { margin-left: auto; border: 0; background: none; color: var(--blue-dark); padding: 2px; display: grid; place-items: center; border-radius: 6px; }
+  .join-url button:hover { background: #dce9fb; }
+  .join-url svg { width: 16px; height: 16px; }
+  .qr-hint { margin-top: 12px; font-size: 12px; color: var(--ink-faint); }
+  .live-side { display: grid; gap: 18px; }
+  .live-hero { background: linear-gradient(180deg, #ecf4ff, #e3eefd); border-color: #d3e4fa; padding: 24px; }
+  .live-hero .status { background: #d5e8fb; color: var(--blue-dark); }
+  .live-title { margin-top: 12px; font-size: clamp(22px, 2.3vw, 28px); font-weight: 720; letter-spacing: -.025em; }
+  .live-sub { margin-top: 4px; font-size: 12.5px; color: var(--ink-soft); }
+  .timer-row { display: flex; align-items: flex-end; gap: 26px; margin-top: 22px; flex-wrap: wrap; }
+  .timer-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink-faint); font-weight: 650; }
+  .timer { font-size: 42px; font-weight: 720; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .timer small { font-size: 15px; color: var(--ink-faint); font-weight: 600; letter-spacing: 0; }
+  .live-counts { display: flex; gap: 28px; }
+  .live-counts strong { display: block; font-size: 20px; font-weight: 720; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .live-counts span { font-size: 11.5px; color: var(--ink-faint); }
+  .live-actions { display: flex; gap: 9px; margin-top: 24px; flex-wrap: wrap; }
+  .join-feed { list-style: none; margin: 0; padding: 6px 0 4px; }
+  .join-feed li { display: flex; align-items: center; gap: 10px; padding: 9px 20px; font-size: 12.5px; }
+  .join-feed li + li { border-top: 1px solid #eef4fb; }
+  .join-feed .time { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--ink-faint); }
+
+  /* ---------- history ---------- */
+  .history-panel { overflow: hidden; }
+  .history-panel table.ledger th { padding-top: 14px; padding-bottom: 14px; }
+  .history-panel table.ledger td { padding-top: 13px; padding-bottom: 13px; }
+  .actions-cell { display: flex; gap: 6px; justify-content: flex-end; }
+
+  /* ---------- student ---------- */
+  body.student-mode { padding-bottom: 92px; background: var(--canvas); }
+  body.student-mode .app { display: none; }
+  .student-shell { max-width: 760px; margin: 0 auto; padding: 34px 20px 40px; animation: rise .34s cubic-bezier(.2, .7, .2, 1) both; }
+  .student-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 34px; }
+  .student-brand .brand-mark { width: 30px; height: 30px; border-radius: 9px; }
+  .student-brand .brand-name { font-size: 15px; }
+  .student-brand .brand-sub { font-size: 10.5px; }
+  .student-card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); overflow: hidden; }
+  .student-card-head { background: linear-gradient(180deg, #edf5ff, #e4eefd); padding: 28px 30px 24px; border-bottom: 1px solid #dae7f8; }
+  .student-card-head h1 { font-size: 26px; font-weight: 720; letter-spacing: -.025em; }
+  .student-card-head p { margin-top: 6px; font-size: 13px; color: var(--ink-soft); }
+  .student-body { padding: 26px 30px 30px; }
+  .join-form { display: grid; gap: 15px; max-width: 420px; }
+  .join-form .btn.primary { justify-content: center; padding: 11px 16px; font-size: 14px; }
+
+  .quiz-top { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 24px 30px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(255,255,255,.94); z-index: 5; }
+  .quiz-top h1 { font-size: 23px; font-weight: 720; letter-spacing: -.02em; }
+  .quiz-top .meta { margin-top: 4px; font-size: 12px; color: var(--ink-faint); }
+  .timer-chip { margin-left: auto; background: var(--blue-wash); border: 1px solid #d3e4fb; border-radius: 12px; padding: 8px 14px; text-align: center; }
+  .timer-chip span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--blue-dark); font-weight: 650; }
+  .timer-chip strong { font-size: 20px; font-weight: 720; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--ink); }
+  .quiz-body { padding: 8px 30px 26px; }
+  .q-item { padding: 22px 0; border-bottom: 1px solid #eef4fb; }
+  .q-item:last-of-type { border-bottom: 0; }
+  .q-item h2 { font-size: 15px; font-weight: 650; line-height: 1.5; letter-spacing: -.005em; }
+  .q-item .q-index { font-family: var(--mono); font-size: 11px; color: var(--blue-dark); font-weight: 650; margin-right: 7px; }
+  .options { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+  .option {
+    display: flex; align-items: center; gap: 12px;
+    border: 1px solid var(--line); border-radius: 11px;
+    padding: 11px 14px; cursor: pointer;
+    font-size: 13.5px; color: var(--ink-soft);
+    transition: border-color .14s, background .14s, color .14s;
+  }
+  .option:hover { border-color: #a9c7ec; background: #f9fcff; }
+  .option input { position: absolute; opacity: 0; pointer-events: none; }
+  .option .letter {
+    width: 25px; height: 25px; flex: none; border-radius: 7px;
+    border: 1px solid var(--line-strong); display: grid; place-items: center;
+    font-size: 11px; font-weight: 650; color: var(--ink-faint); background: #fff;
+  }
+  .option:has(input:checked) { border-color: var(--blue); background: var(--blue-wash); color: var(--ink); }
+  .option:has(input:checked) .letter { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .option:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .submit-bar { display: flex; align-items: center; gap: 14px; padding: 18px 30px 24px; border-top: 1px solid var(--line); background: #fbfdff; }
+  .submit-bar p { font-size: 12px; color: var(--ink-faint); }
+  .submit-bar .btn.primary { margin-left: auto; padding: 11px 22px; }
+  .receipt { text-align: center; padding: 46px 30px 50px; }
+  .receipt-badge { width: 62px; height: 62px; border-radius: 50%; background: var(--green-wash); color: var(--green); display: grid; place-items: center; margin: 0 auto 18px; }
+  .receipt-badge svg { width: 30px; height: 30px; }
+  .receipt h1 { font-size: 25px; font-weight: 720; letter-spacing: -.02em; }
+  .receipt p { margin-top: 8px; font-size: 13.5px; color: var(--ink-soft); }
+  .receipt small { display: block; margin-top: 16px; font-size: 12px; color: var(--ink-faint); }
+
+  /* ---------- prototype switch ---------- */
+  .proto-switch {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    z-index: 60;
+    display: flex; align-items: center; gap: 4px;
+    background: rgba(255, 255, 255, .96);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 6px 5px 14px;
+    box-shadow: 0 12px 30px -18px rgba(16, 33, 58, .5);
+    font-size: 11.5px; color: var(--ink-faint);
+    backdrop-filter: blur(8px);
+  }
+  .proto-switch .proto-label { font-weight: 650; color: var(--ink-soft); padding-right: 5px; white-space: nowrap; }
+  .proto-switch a {
+    width: 27px; height: 27px; border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--ink-soft); text-decoration: none; font-weight: 650; font-size: 11.5px;
+  }
+  .proto-switch a:hover { background: var(--canvas); color: var(--ink); }
+  .proto-switch a[aria-current="page"] { background: var(--blue); color: #fff; }
+  .proto-switch button {
+    border: 1px solid var(--line); background: #fff; border-radius: 999px;
+    padding: 5px 11px; font-size: 11.5px; font-weight: 600; color: var(--ink-soft);
+    margin-left: 4px;
+  }
+  .proto-switch button:hover { background: var(--canvas); color: var(--ink); }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1080px) {
+    :root { --rail: 216px; }
+    .quiz-row { grid-template-columns: minmax(0, 1fr) 140px 170px; }
+    .quiz-row .quiz-meta { display: none; }
+  }
+  @media (max-width: 880px) {
+    .app { flex-direction: column; }
+    .rail {
+      width: 100%; height: auto; position: static; flex: none;
+      flex-direction: row; align-items: center; gap: 14px;
+      padding: 12px 16px; border-right: 0; border-bottom: 1px solid var(--line);
+      overflow-x: auto;
+    }
+    .brand { padding: 0; flex: none; }
+    .brand-sub { display: none; }
+    .nav { flex-direction: row; gap: 2px; }
+    .nav-label { display: none; }
+    .nav button { padding: 8px 10px; white-space: nowrap; font-size: 12.5px; }
+    .nav button span.nav-text { display: none; }
+    .nav-count { display: none; }
+    .rail-foot { display: none; }
+    .topbar { height: 54px; }
+    .top-name { display: none; }
+    .dash-grid, .lower-grid, .form-grid, .live-grid { grid-template-columns: 1fr; }
+    .quiz-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .quiz-row .quiz-actions { grid-column: 1 / -1; justify-content: flex-start; }
+    .editor-side { position: static; }
+  }
+  @media (max-width: 620px) {
+    body { font-size: 14.5px; }
+    .content { padding: 20px 15px 30px; }
+    .metric-band { grid-template-columns: 1fr 1fr; }
+    .metric:nth-child(3) { border-left: 0; }
+    .metric:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .outcomes { flex-direction: column; align-items: flex-start; }
+    .donut { width: 116px; height: 116px; }
+    .chart { padding-inline: 14px; }
+    .chart-grid { gap: 5px; height: 140px; }
+    .bar span { border-radius: 4px 4px 2px 2px; }
+    .panel-head { padding-inline: 16px; }
+    .panel-body { padding-inline: 16px; }
+    .live-hero { padding: 20px; }
+    .timer { font-size: 36px; }
+    .qr { width: min(232px, 64vw); height: min(232px, 64vw); }
+    .student-shell { padding: 22px 14px 30px; }
+    .student-card-head, .student-body, .quiz-top, .quiz-body, .submit-bar { padding-inline: 20px; }
+    .quiz-top h1 { font-size: 20px; }
+    .submit-bar { flex-wrap: wrap; }
+    .submit-bar .btn.primary { width: 100%; margin-left: 0; justify-content: center; }
+    .proto-switch { left: 12px; right: 12px; transform: none; justify-content: center; padding-left: 10px; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+  <div class="app" id="teacher-app">
+    <aside class="rail">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5h3l7 10V5h3v14h-3L7 9v10H4Z"/></svg>
+        </span>
+        <span>
+          <span class="brand-name">LAN-CLASS</span>
+          <span class="brand-sub">Classroom console</span>
+        </span>
+      </div>
+
+      <nav class="nav" aria-label="Sections">
+        <span class="nav-label">Teach</span>
+        <button type="button" data-view="dashboard" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          <span class="nav-text">Dashboard</span>
+        </button>
+        <button type="button" data-view="library">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+          <span class="nav-text">Quiz library</span>
+          <span class="nav-count">3</span>
+        </button>
+        <button type="button" data-view="live">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.48m-8.48 0a6 6 0 0 1 0-8.48M19.07 4.93a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+          <span class="nav-text">Live session</span>
+        </button>
+        <button type="button" data-view="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+          <span class="nav-text">History</span>
+        </button>
+      </nav>
+
+      <div class="rail-foot">
+        <div class="live-mini">
+          <div class="row"><span class="dot pulse"></span>Session live</div>
+          <p>Cell Biology — Unit 3</p>
+          <small>18 of 24 submitted</small>
+        </div>
+        <div class="rail-user">
+          <span class="avatar">AO</span>
+          <span><strong>Dr. Amara Osei</strong><span>Biology 204</span></span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="shell">
+      <header class="topbar">
+        <div class="context"><strong>Biology 204</strong><span>·</span><span>Spring term</span></div>
+        <div class="topbar-right">
+          <span class="offline"><span class="dot" aria-hidden="true"></span>LAN only · offline</span>
+          <span class="top-name">Signed in as <strong>Amara Osei</strong></span>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Dashboard -->
+        <section class="view" id="dashboard-view">
+          <div class="page-head dash-head">
+            <div>
+              <span class="status live"><span class="dot" aria-hidden="true"></span>Session live</span>
+              <h1 style="margin-top:10px">Cell Biology — Unit 3</h1>
+              <div class="dash-meta">
+                <span>Question 6 of 10</span>
+                <span class="sep" aria-hidden="true"></span>
+                <span>8:42 remaining</span>
+                <span class="sep" aria-hidden="true"></span>
+                <span>Started 09:02</span>
+              </div>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn" data-goto="live">Open live session</button>
+              <button type="button" class="btn danger">Stop session</button>
+            </div>
+          </div>
+
+          <div class="panel metric-band" aria-label="Session summary">
+            <div class="metric"><span>Students joined</span><strong>24</strong><span class="delta">All present</span></div>
+            <div class="metric"><span>Submitted</span><strong>18</strong><span class="delta">75% of the room</span></div>
+            <div class="metric"><span>In progress</span><strong>6</strong></div>
+            <div class="metric"><span>Average score</span><strong>74<small>%</small></strong><span class="delta">+6 pts vs. last week</span></div>
+          </div>
+
+          <div class="dash-grid">
+            <section class="panel" aria-labelledby="outcomes-title">
+              <div class="panel-head">
+                <h2 id="outcomes-title">Answer outcomes</h2>
+                <span class="right">182 responses</span>
+              </div>
+              <div class="outcomes">
+                <div class="donut" role="img" aria-label="129 correct, 41 incorrect, 12 unanswered">
+                  <div class="donut-center"><strong>182</strong><span>responses</span></div>
+                </div>
+                <ul class="legend">
+                  <li><i style="background:var(--green)"></i><span>Correct</span><strong>129</strong></li>
+                  <li><i style="background:var(--red)"></i><span>Incorrect</span><strong>41</strong></li>
+                  <li><i style="background:#cddaea"></i><span>Unanswered</span><strong>12</strong></li>
+                </ul>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="accuracy-title">
+              <div class="panel-head">
+                <h2 id="accuracy-title">Accuracy by question</h2>
+                <span class="right">Live · updated as answers arrive</span>
+              </div>
+              <div class="chart">
+                <div class="chart-grid" role="img" aria-label="Accuracy: Q1 92%, Q2 88%, Q3 75%, Q4 61%, Q5 84%, Q6 47%, Q7 70%, Q8 58%">
+                  <div class="bar"><em>92%</em><span style="height:92%"></span></div>
+                  <div class="bar"><em>88%</em><span style="height:88%"></span></div>
+                  <div class="bar"><em>75%</em><span style="height:75%"></span></div>
+                  <div class="bar low"><em>61%</em><span style="height:61%"></span></div>
+                  <div class="bar"><em>84%</em><span style="height:84%"></span></div>
+                  <div class="bar low"><em>47%</em><span style="height:47%"></span></div>
+                  <div class="bar low"><em>70%</em><span style="height:70%"></span></div>
+                  <div class="bar low"><em>58%</em><span style="height:58%"></span></div>
+                </div>
+                <div class="chart-labels" aria-hidden="true">
+                  <span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span><span>Q5</span><span>Q6</span><span>Q7</span><span>Q8</span>
+                </div>
+                <p class="chart-foot">Share of answered submissions that chose the correct option. Q6 is the room's weakest point so far.</p>
+              </div>
+            </section>
+          </div>
+
+          <div class="lower-grid">
+            <section class="panel" aria-labelledby="roster-title">
+              <div class="panel-head">
+                <h2 id="roster-title">Student roster</h2>
+                <span class="right">Select a student for their answer record</span>
+              </div>
+              <div class="table-wrap">
+                <table class="ledger">
+                  <caption class="sr-only">Live roster with join time, status and score.</caption>
+                  <thead><tr><th scope="col">Student</th><th scope="col">ID</th><th scope="col">Joined</th><th scope="col">Status</th><th scope="col">Score</th></tr></thead>
+                  <tbody>
+                    <tr><td class="name"><span class="avatar-cell"><span class="avatar sm">PR</span>Priya Raman</span></td><td class="num">STU-1042</td><td class="num">09:02</td><td><span class="status live">Submitted</span></td><td class="score">10/10</td></tr>
+                    <tr><td class="name"><span class="avatar-cell"><span class="avatar sm">JW</span>Jonas Weber</span></td><td class="num">STU-1088</td><td class="num">09:03</td><td><span class="status live">Submitted</span></td><td class="score">9/10</td></tr>
+                    <tr><td class="name"><span class="avatar-cell"><span class="avatar sm">LH</span>Leila Haddad</span></td><td class="num">STU-1101</td><td class="num">09:03</td><td><span class="status live">Submitted</span></td><td class="score">9/10</td></tr>
+                    <tr><td class="name"><span class="avatar-cell"><span class="avatar sm">MC</span>Marcus Chen</span></td><td class="num">STU-1076</td><td class="num">09:04</td><td><span class="status live">Submitted</span></td><td class="score">8/10</td></tr>
+                    <tr><td class="name"><span class="avatar-cell"><span class="avatar sm">TN</span>Tomas Novak</span></td><td class="num">STU-1093</td><td class="num">09:06</td><td><span class="status progress">In progress</span></td><td class="num">—</td></tr>
+                    <tr><td class="name"><span class="avatar-cell"><span class="avatar sm">HS</span>Hana Sato</span></td><td class="num">STU-1122</td><td class="num">09:06</td><td><span class="status progress">In progress</span></td><td class="num">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="board-title">
+              <div class="panel-head">
+                <h2 id="board-title">Leaderboard</h2>
+                <span class="right">Ranked by score</span>
+              </div>
+              <div class="table-wrap">
+                <table class="ledger">
+                  <caption class="sr-only">Submitted quizzes ranked by score.</caption>
+                  <thead><tr><th scope="col">#</th><th scope="col">Student</th><th scope="col">Score</th></tr></thead>
+                  <tbody>
+                    <tr><td class="rank">01</td><td class="name">Priya Raman</td><td class="score">10/10</td></tr>
+                    <tr><td class="rank">02</td><td class="name">Jonas Weber</td><td class="score">9/10</td></tr>
+                    <tr><td class="rank">03</td><td class="name">Leila Haddad</td><td class="score">9/10</td></tr>
+                    <tr><td class="rank">04</td><td class="name">Marcus Chen</td><td class="score">8/10</td></tr>
+                    <tr><td class="rank">05</td><td class="name">Sofia Almeida</td><td class="score">8/10</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- Library -->
+        <section class="view" id="library-view" hidden>
+          <div id="library-list">
+            <div class="page-head">
+              <div>
+                <h1>Quiz library</h1>
+                <p class="lede">Everything you have authored on this machine. A quiz locks while its session is live.</p>
+              </div>
+              <div class="page-actions">
+                <button type="button" class="btn primary" id="new-quiz">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  New quiz
+                </button>
+              </div>
+            </div>
+
+            <div class="panel list-panel">
+              <div class="quiz-row">
+                <div>
+                  <p class="quiz-title">Cell Biology — Unit 3</p>
+                  <p class="quiz-sub"><span>10 questions</span><span class="sep">·</span><span>12 min limit</span><span class="sep">·</span><span>Edited today</span></p>
+                </div>
+                <div class="quiz-meta"><strong>Live now</strong><span>24 students joined</span></div>
+                <div><span class="status live"><span class="dot" aria-hidden="true"></span>Live</span></div>
+                <div class="quiz-actions">
+                  <button type="button" class="btn small" data-goto="live">Open session</button>
+                  <button type="button" class="btn small ghost" disabled>Edit</button>
+                </div>
+              </div>
+              <div class="quiz-row">
+                <div>
+                  <p class="quiz-title">Research Methods — Midterm Review</p>
+                  <p class="quiz-sub"><span>20 questions</span><span class="sep">·</span><span>25 min limit</span><span class="sep">·</span><span>Edited 4 Mar</span></p>
+                </div>
+                <div class="quiz-meta"><strong>Ready</strong><span>Last used 5 Mar</span></div>
+                <div><span class="status ready">Ready</span></div>
+                <div class="quiz-actions">
+                  <button type="button" class="btn small">Preview</button>
+                  <button type="button" class="btn small" data-edit>Edit</button>
+                </div>
+              </div>
+              <div class="quiz-row">
+                <div>
+                  <p class="quiz-title">Academic Writing: Citations</p>
+                  <p class="quiz-sub"><span>8 questions</span><span class="sep">·</span><span>No time limit</span><span class="sep">·</span><span>Edited 27 Feb</span></p>
+                </div>
+                <div class="quiz-meta"><strong>Ready</strong><span>Never run</span></div>
+                <div><span class="status ready">Ready</span></div>
+                <div class="quiz-actions">
+                  <button type="button" class="btn small">Preview</button>
+                  <button type="button" class="btn small" data-edit>Edit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="quiz-editor" hidden>
+            <div class="editor-head">
+              <div>
+                <h1>New quiz</h1>
+                <p>Write the questions students will see. Shuffled per student at session start.</p>
+              </div>
+              <div class="page-actions">
+                <button type="button" class="btn" data-close-editor>Cancel</button>
+                <button type="button" class="btn primary">Save quiz</button>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div>
+                <div class="panel" style="padding:20px">
+                  <label class="field"><span>Title</span><input value="Cell Biology — Unit 3" autocomplete="off"></label>
+                  <label class="field"><span>Time limit in minutes</span><input value="12" inputmode="numeric" autocomplete="off"><span class="hint">Leave blank for no time limit.</span></label>
+
+                  <div class="q-block">
+                    <div class="q-block-top"><span class="q-num">Q1</span><button type="button" class="row-link">Remove</button></div>
+                    <label class="field" style="margin-bottom:10px"><span>Question</span><input value="Which organelle produces ATP in eukaryotic cells?"></label>
+                    <div class="option-row"><input type="radio" name="q1" checked aria-label="Mark option A correct"><input type="text" value="Mitochondrion" aria-label="Option A"></div>
+                    <div class="option-row"><input type="radio" name="q1" aria-label="Mark option B correct"><input type="text" value="Ribosome" aria-label="Option B"></div>
+                    <div class="option-row"><input type="radio" name="q1" aria-label="Mark option C correct"><input type="text" value="Golgi apparatus" aria-label="Option C"></div>
+                    <div class="option-row"><input type="radio" name="q1" aria-label="Mark option D correct"><input type="text" value="Lysosome" aria-label="Option D"></div>
+                  </div>
+
+                  <div class="q-block">
+                    <div class="q-block-top"><span class="q-num">Q2</span><button type="button" class="row-link">Remove</button></div>
+                    <label class="field" style="margin-bottom:10px"><span>Question</span><input value="During which phase of mitosis do chromosomes align at the cell equator?"></label>
+                    <div class="option-row"><input type="radio" name="q2" aria-label="Mark option A correct"><input type="text" value="Prophase" aria-label="Option A"></div>
+                    <div class="option-row"><input type="radio" name="q2" checked aria-label="Mark option B correct"><input type="text" value="Metaphase" aria-label="Option B"></div>
+                    <div class="option-row"><input type="radio" name="q2" aria-label="Mark option C correct"><input type="text" value="Anaphase" aria-label="Option C"></div>
+                    <div class="option-row"><input type="radio" name="q2" aria-label="Mark option D correct"><input type="text" value="Telophase" aria-label="Option D"></div>
+                  </div>
+
+                  <button type="button" class="btn ghost">+ Add question</button>
+                </div>
+              </div>
+
+              <aside class="editor-side">
+                <div class="panel" style="padding:20px">
+                  <h2 style="font-size:14px;font-weight:680;margin-bottom:12px">Checks</h2>
+                  <ul class="legend" style="gap:9px">
+                    <li><i style="background:var(--green)"></i><span>Title is set</span><strong>✓</strong></li>
+                    <li><i style="background:var(--green)"></i><span>2 questions, 4 options each</span><strong>✓</strong></li>
+                    <li><i style="background:#cddaea"></i><span>One correct answer per question</span><strong>✓</strong></li>
+                  </ul>
+                  <p style="margin-top:14px;font-size:11.5px;color:var(--ink-faint)">Students see this quiz shuffled, once, with a single submission.</p>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live -->
+        <section class="view" id="live-view" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Live session</h1>
+              <p class="lede">One session at a time. Share the join code; every phone on the classroom network can open it.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn" data-goto="dashboard">View dashboard</button>
+            </div>
+          </div>
+
+          <div class="live-grid">
+            <section class="panel qr-panel" aria-labelledby="join-title">
+              <h2 id="join-title" style="font-size:14px;font-weight:680">Join code</h2>
+              <p style="margin:4px 0 16px;font-size:12px;color:var(--ink-faint)">Scan, or type the address into a phone browser.</p>
+              <div class="qr-plate">
+                <div class="qr" id="qr" role="img" aria-label="Join QR code"></div>
+              </div>
+              <div class="join-url">
+                <span id="join-url">http://192.168.1.24:8000</span>
+                <button type="button" id="copy-join" aria-label="Copy join address" title="Copy join address">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+              </div>
+              <p class="qr-hint">Keep this laptop on the classroom network. No internet needed.</p>
+            </section>
+
+            <div class="live-side">
+              <section class="panel live-hero" aria-labelledby="live-title">
+                <span class="status"><span class="dot" aria-hidden="true"></span>Accepting submissions</span>
+                <h2 class="live-title" id="live-title">Cell Biology — Unit 3</h2>
+                <p class="live-sub">Started 09:02 · 10 questions · shuffled per student</p>
+                <div class="timer-row">
+                  <div>
+                    <div class="timer-label">Time remaining</div>
+                    <div class="timer">8:42 <small>/ 12 min</small></div>
+                  </div>
+                  <div class="live-counts">
+                    <div><strong>24</strong><span>joined</span></div>
+                    <div><strong>18</strong><span>submitted</span></div>
+                    <div><strong>6</strong><span>in progress</span></div>
+                  </div>
+                </div>
+                <div class="live-actions">
+                  <button type="button" class="btn danger">Stop session</button>
+                  <button type="button" class="btn ghost">Download roster CSV</button>
+                </div>
+              </section>
+
+              <section class="panel" aria-labelledby="feed-title">
+                <div class="panel-head">
+                  <h2 id="feed-title">Recent joins</h2>
+                  <span class="right">Live</span>
+                </div>
+                <ul class="join-feed">
+                  <li><span class="avatar sm">PR</span>Priya Raman <span class="time">09:02</span></li>
+                  <li><span class="avatar sm">JW</span>Jonas Weber <span class="time">09:03</span></li>
+                  <li><span class="avatar sm">LH</span>Leila Haddad <span class="time">09:03</span></li>
+                  <li><span class="avatar sm">MC</span>Marcus Chen <span class="time">09:04</span></li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- History -->
+        <section class="view" id="history-view" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Session history</h1>
+              <p class="lede">Finished and running sessions stay here until you delete them. Review the dashboard or export the records.</p>
+            </div>
+          </div>
+
+          <div class="panel history-panel">
+            <div class="table-wrap">
+              <table class="ledger">
+                <caption class="sr-only">Sessions on this machine.</caption>
+                <thead><tr><th scope="col">Quiz</th><th scope="col">Started</th><th scope="col">Students</th><th scope="col">Status</th><th scope="col" style="text-align:right">Actions</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td class="name">Cell Biology — Unit 3</td><td class="num">12 Mar · 09:02</td><td class="num">24</td>
+                    <td><span class="status live">Running</span></td>
+                    <td><div class="actions-cell"><button type="button" class="btn small" data-goto="dashboard">Open</button><button type="button" class="btn small">Download</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="name">Research Methods — Midterm Review</td><td class="num">5 Mar · 14:00</td><td class="num">31</td>
+                    <td><span class="status ended">Ended</span></td>
+                    <td><div class="actions-cell"><button type="button" class="btn small">Open</button><button type="button" class="btn small">Download</button><button type="button" class="btn small ghost" aria-label="Delete session">Delete</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="name">Genetics Basics</td><td class="num">27 Feb · 11:20</td><td class="num">28</td>
+                    <td><span class="status ended">Ended</span></td>
+                    <td><div class="actions-cell"><button type="button" class="btn small">Open</button><button type="button" class="btn small">Download</button><button type="button" class="btn small ghost" aria-label="Delete session">Delete</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Student view -->
+  <div id="student-app" hidden>
+    <div class="student-shell">
+      <div class="student-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5h3l7 10V5h3v14h-3L7 9v10H4Z"/></svg>
+        </span>
+        <span><span class="brand-name">LAN-CLASS</span><span class="brand-sub">Classroom quiz</span></span>
+      </div>
+
+      <div class="student-card">
+        <section id="student-join">
+          <div class="student-card-head">
+            <h1>Join the quiz</h1>
+            <p>Cell Biology — Unit 3 is open. Use the ID your teacher gave you.</p>
+          </div>
+          <div class="student-body">
+            <form class="join-form" id="join-form">
+              <label class="field" style="margin:0"><span>Student ID</span><input name="student_id" value="STU-1042" autocomplete="off" required></label>
+              <label class="field" style="margin:0"><span>Name</span><input name="name" value="Priya Raman" autocomplete="name" required></label>
+              <button type="submit" class="btn primary">Join quiz</button>
+            </form>
+            <p style="margin-top:16px;font-size:11.5px;color:var(--ink-faint)">Answers save as you go. You can submit once.</p>
+          </div>
+        </section>
+
+        <section id="student-quiz" hidden>
+          <div class="quiz-top">
+            <div>
+              <h1>Cell Biology — Unit 3</h1>
+              <p class="meta">10 questions · shuffled · answers save automatically</p>
+            </div>
+            <div class="timer-chip"><span>Time left</span><strong id="student-timer">8:42</strong></div>
+          </div>
+          <div class="quiz-body">
+            <article class="q-item">
+              <h2><span class="q-index">01</span>Which organelle produces ATP in eukaryotic cells?</h2>
+              <ul class="options">
+                <li><label class="option"><input type="radio" name="s-q1"><span class="letter">A</span>Mitochondrion</label></li>
+                <li><label class="option"><input type="radio" name="s-q1"><span class="letter">B</span>Ribosome</label></li>
+                <li><label class="option"><input type="radio" name="s-q1"><span class="letter">C</span>Golgi apparatus</label></li>
+                <li><label class="option"><input type="radio" name="s-q1"><span class="letter">D</span>Lysosome</label></li>
+              </ul>
+            </article>
+            <article class="q-item">
+              <h2><span class="q-index">02</span>During which phase of mitosis do chromosomes align at the cell equator?</h2>
+              <ul class="options">
+                <li><label class="option"><input type="radio" name="s-q2"><span class="letter">A</span>Prophase</label></li>
+                <li><label class="option"><input type="radio" name="s-q2"><span class="letter">B</span>Metaphase</label></li>
+                <li><label class="option"><input type="radio" name="s-q2"><span class="letter">C</span>Anaphase</label></li>
+                <li><label class="option"><input type="radio" name="s-q2"><span class="letter">D</span>Telophase</label></li>
+              </ul>
+            </article>
+            <article class="q-item">
+              <h2><span class="q-index">03</span>What is the primary function of the cell membrane?</h2>
+              <ul class="options">
+                <li><label class="option"><input type="radio" name="s-q3"><span class="letter">A</span>Store genetic material</label></li>
+                <li><label class="option"><input type="radio" name="s-q3"><span class="letter">B</span>Regulate what enters and leaves the cell</label></li>
+                <li><label class="option"><input type="radio" name="s-q3"><span class="letter">C</span>Synthesise proteins</label></li>
+                <li><label class="option"><input type="radio" name="s-q3"><span class="letter">D</span>Produce energy</label></li>
+              </ul>
+            </article>
+          </div>
+          <div class="submit-bar">
+            <p>3 of 10 answered</p>
+            <button type="button" class="btn primary" id="submit-quiz">Submit answers</button>
+          </div>
+        </section>
+
+        <section id="student-receipt" hidden>
+          <div class="receipt">
+            <div class="receipt-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </div>
+            <h1>Recorded</h1>
+            <p>Your answers have been submitted.</p>
+            <small>You may close this page. Your teacher has the record.</small>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <nav class="proto-switch" aria-label="Prototype switcher">
+    <span class="proto-label">Prototype 01 · Aer</span>
+    <a href="/1" aria-current="page" title="Prototype 1">1</a>
+    <a href="/2" title="Prototype 2">2</a>
+    <a href="/3" title="Prototype 3">3</a>
+    <button type="button" id="view-toggle">Student view</button>
+  </nav>
+
+<script>
+(function () {
+  const views = {
+    dashboard: document.getElementById("dashboard-view"),
+    library: document.getElementById("library-view"),
+    live: document.getElementById("live-view"),
+    history: document.getElementById("history-view")
+  };
+  const navButtons = document.querySelectorAll(".nav button[data-view]");
+
+  function showView(name) {
+    Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
+    navButtons.forEach(btn => {
+      if (btn.dataset.view === name) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+  }
+
+  navButtons.forEach(btn => btn.addEventListener("click", () => showView(btn.dataset.view)));
+  document.querySelectorAll("[data-goto]").forEach(btn => {
+    btn.addEventListener("click", () => showView(btn.dataset.goto));
+  });
+
+  const list = document.getElementById("library-list");
+  const editor = document.getElementById("quiz-editor");
+  document.getElementById("new-quiz").addEventListener("click", () => {
+    list.hidden = true;
+    editor.hidden = false;
+  });
+  document.querySelectorAll("[data-edit]").forEach(btn => {
+    btn.addEventListener("click", () => { list.hidden = true; editor.hidden = false; });
+  });
+  document.querySelector("[data-close-editor]").addEventListener("click", () => {
+    editor.hidden = true;
+    list.hidden = false;
+  });
+
+  // Student demo
+  const teacher = document.getElementById("teacher-app");
+  const student = document.getElementById("student-app");
+  const toggle = document.getElementById("view-toggle");
+  const join = document.getElementById("student-join");
+  const quiz = document.getElementById("student-quiz");
+  const receipt = document.getElementById("student-receipt");
+
+  toggle.addEventListener("click", () => {
+    const studentOn = student.hidden;
+    student.hidden = !studentOn;
+    teacher.hidden = studentOn;
+    toggle.textContent = studentOn ? "Teacher view" : "Student view";
+  });
+
+  document.getElementById("join-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    join.hidden = true;
+    quiz.hidden = false;
+  });
+  document.getElementById("submit-quiz").addEventListener("click", () => {
+    quiz.hidden = true;
+    receipt.hidden = false;
+  });
+
+  // Deterministic QR-like plate (sample data, not a scannable code)
+  (function drawQr() {
+    const el = document.getElementById("qr");
+    const n = 25, size = 232, cell = size / n;
+    let seed = 20260312;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    let rects = "";
+    const isFinder = (x, y) => {
+      const zones = [[0,0],[n-7,0],[0,n-7]];
+      return zones.some(([zx, zy]) => x >= zx && x < zx + 7 && y >= zy && y < zy + 7);
+    };
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        let on;
+        if (isFinder(x, y)) {
+          const zx = x >= n - 7 ? n - 7 : 0;
+          const zy = y >= n - 7 ? n - 7 : 0;
+          const lx = x - zx, ly = y - zy;
+          const ring = lx === 0 || lx === 6 || ly === 0 || ly === 6;
+          const core = lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4;
+          on = ring || core;
+        } else if ((x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9)) {
+          on = false;
+        } else {
+          on = rand() > 0.52;
+        }
+        if (on) rects += '<rect x="' + (x * cell).toFixed(2) + '" y="' + (y * cell).toFixed(2) + '" width="' + cell.toFixed(2) + '" height="' + cell.toFixed(2) + '"/>';
+      }
+    }
+    el.innerHTML = '<svg viewBox="0 0 ' + size + ' ' + size + '" role="presentation" fill="#10213a">' + rects + '</svg>';
+  })();
+
+  document.getElementById("copy-join").addEventListener("click", async (event) => {
+    const text = document.getElementById("join-url").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      event.currentTarget.setAttribute("aria-label", "Copied");
+    } catch (err) {
+      window.prompt("Copy the join address:", text);
+    }
+  });
+
+  // Simple live timer for the sample session
+  (function timer() {
+    const start = 8 * 60 + 42;
+    let left = start;
+    const el = document.getElementById("student-timer");
+    const tick = () => {
+      left = left > 0 ? left - 1 : start;
+      const m = Math.floor(left / 60), s = left % 60;
+      if (el) el.textContent = m + ":" + String(s).padStart(2, "0");
+    };
+    tick();
+    setInterval(tick, 1000);
+  })();
+})();
+</script>
+</body>
+</html>

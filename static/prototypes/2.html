@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>LAN-CLASS — Prototype 02 · Margin</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #f7fafe;
+    --surface: #ffffff;
+    --field: #e9f1fd;
+    --field-deep: #dbe9fc;
+    --ink: #0a1e38;
+    --ink-soft: #40546e;
+    --ink-faint: #6a7d94;
+    --rule: #d5e1ef;
+    --rule-soft: #e7eef8;
+    --blue: #1f5fc4;
+    --blue-dark: #16478f;
+    --blue-wash: #e8f1fd;
+    --green: #16725a;
+    --green-wash: #e2f2ec;
+    --red: #a92c21;
+    --red-wash: #fbe9e6;
+    --amber: #8c5404;
+    --amber-wash: #fbf0da;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+    --content: 1240px;
+    --r: 6px;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-color: #b9cbe0 var(--ground); }
+  ::selection { background: var(--field-deep); color: var(--ink); }
+  body {
+    margin: 0; min-height: 100vh; padding-bottom: 88px;
+    background: var(--ground); color: var(--ink);
+    font-family: var(--sans); font-size: 14.5px; line-height: 1.55;
+    caret-color: var(--blue);
+  }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  a { color: var(--blue); text-underline-offset: .18em; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- masthead ---------- */
+  .masthead { background: var(--surface); border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 30; }
+  .masthead-inner {
+    max-width: var(--content); margin: 0 auto;
+    padding: 0 clamp(18px, 3vw, 40px);
+    display: flex; align-items: stretch; gap: clamp(18px, 3vw, 44px); min-height: 64px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex: none; }
+  .brand-mark { width: 28px; height: 28px; display: grid; place-items: center; background: var(--ink); color: #fff; border-radius: 4px; }
+  .brand-name { font-size: 15px; font-weight: 750; letter-spacing: .16em; }
+  .brand-sub { display: block; font-size: 10px; letter-spacing: .04em; color: var(--ink-faint); margin-top: -1px; }
+  .tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; }
+  .tabs button {
+    border: 0; background: transparent; padding: 0 13px;
+    font-size: 12.5px; font-weight: 550; color: var(--ink-soft);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); font-weight: 650; }
+  .tab-live { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .masthead-right { margin-left: auto; display: flex; align-items: center; gap: 18px; flex: none; }
+  .net { display: flex; align-items: center; gap: 6px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); font-weight: 600; }
+  .net i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .who { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
+  .who b { color: var(--ink); font-weight: 650; }
+  .who .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--field); color: var(--blue-dark); display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+
+  .content { max-width: var(--content); margin: 0 auto; padding: clamp(24px, 3vw, 40px) clamp(18px, 3vw, 40px) 44px; }
+  .view { animation: enter .3s ease-out both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- type + primitives ---------- */
+  .page-head { display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--rule); }
+  .page-head h1 { font-size: clamp(24px, 2.6vw, 32px); font-weight: 680; letter-spacing: -.03em; line-height: 1.12; }
+  .page-head .lede { margin-top: 6px; font-size: 13px; color: var(--ink-faint); max-width: 66ch; }
+  .page-head .page-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .label { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); }
+  .btn {
+    border: 1px solid var(--rule); background: var(--surface); border-radius: var(--r);
+    padding: 7px 13px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { border-color: #a9c0d9; color: var(--ink); }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); color: #fff; }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover { background: var(--field); border-color: transparent; }
+  .btn.danger { color: var(--red); border-color: #e7c2bd; background: #fff; }
+  .btn.danger:hover { background: var(--red-wash); }
+  .btn.small { padding: 4px 9px; font-size: 11.5px; }
+  .btn svg { width: 14px; height: 14px; }
+
+  .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); }
+  .panel-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--rule-soft); }
+  .panel-head h2, .panel-head h3 { font-size: 13px; font-weight: 680; letter-spacing: -.005em; }
+  .panel-head .right { margin-left: auto; font-size: 11px; color: var(--ink-faint); }
+  .panel-body { padding: 18px; }
+
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; padding: 2px 8px; font-size: 10.5px; font-weight: 650; letter-spacing: .02em; color: var(--ink-soft); }
+  .chip.live { color: var(--green); border-color: #bfe0d5; background: var(--green-wash); }
+  .chip.ready { color: var(--blue-dark); border-color: #cadcf5; background: var(--blue-wash); }
+  .chip.ended { color: var(--ink-faint); background: #f1f5fa; }
+  .chip.progress { color: var(--amber); border-color: #ecd8b4; background: var(--amber-wash); }
+  .chip.running { color: var(--blue-dark); border-color: #cadcf5; background: var(--blue-wash); }
+
+  /* ---------- session strip ---------- */
+  .session-strip {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    background: var(--field); border: 1px solid #cfe0f6; border-radius: var(--r);
+    padding: 12px 18px; margin-bottom: 26px;
+  }
+  .strip-live { display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--blue-dark); }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(22, 114, 90, .13); animation: pulse 2.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22, 114, 90, .3); } 70% { box-shadow: 0 0 0 8px rgba(22, 114, 90, 0); } 100% { box-shadow: 0 0 0 0 rgba(22, 114, 90, 0); } }
+  .strip-title { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+  .strip-meta { font-size: 11.5px; color: var(--ink-soft); display: flex; gap: 12px; flex-wrap: wrap; }
+  .strip-meta b { font-family: var(--mono); font-weight: 600; }
+  .strip-actions { margin-left: auto; display: flex; gap: 8px; }
+
+  /* ---------- dashboard ---------- */
+  .metric-ledger { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--rule); border-radius: var(--r); background: var(--surface); margin-bottom: 22px; }
+  .metric { padding: 14px 18px 16px; border-left: 1px solid var(--rule-soft); }
+  .metric:first-child { border-left: 0; }
+  .metric .label { display: block; margin-bottom: 3px; }
+  .metric strong { font-size: 25px; font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .metric strong small { font-size: 12px; color: var(--ink-faint); font-weight: 600; letter-spacing: 0; }
+  .metric em { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: var(--ink-faint); }
+
+  .grid-main { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .95fr); gap: 20px; margin-bottom: 22px; }
+  .grid-main > * { min-width: 0; }
+  .outcomes-bar { display: flex; height: 22px; border-radius: 3px; overflow: hidden; background: #eef3fa; }
+  .outcomes-bar span { display: block; height: 100%; }
+  .outcome-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .outcome-list li { border-top: 2px solid var(--rule); padding-top: 8px; }
+  .outcome-list .label { display: flex; align-items: center; gap: 6px; }
+  .outcome-list i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .outcome-list strong { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .outcome-list small { font-size: 10.5px; color: var(--ink-faint); }
+
+  .accuracy { padding: 18px 18px 14px; }
+  .acc-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 12px; height: 150px; align-items: end; position: relative; }
+  .acc-grid::before, .acc-grid::after { content: ""; position: absolute; left: 0; right: 0; border-top: 1px dashed #d9e4f2; }
+  .acc-grid::before { top: 50%; }
+  .acc-grid::after { top: 0; }
+  .col { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; gap: 4px; z-index: 1; }
+  .col b { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--ink-soft); text-align: center; }
+  .col span { background: var(--blue); border-radius: 2px 2px 0 0; min-height: 3px; animation: rise .6s ease-out both; }
+  .col.weak span { background: #6f9cdb; }
+  @keyframes rise { from { transform: scaleY(.2); opacity: .5; transform-origin: bottom; } to { transform: none; opacity: 1; } }
+  .acc-labels { display: grid; grid-template-columns: repeat(8, 1fr); gap: 12px; margin-top: 7px; }
+  .acc-labels span { font-family: var(--mono); font-size: 10px; color: var(--ink-faint); text-align: center; }
+  .acc-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule-soft); font-size: 11px; color: var(--ink-faint); }
+
+  .ledger th { text-align: left; font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); font-weight: 600; padding: 9px 16px; border-bottom: 1px solid var(--rule); }
+  .ledger td { padding: 9px 16px; border-bottom: 1px solid var(--rule-soft); font-size: 12.5px; color: var(--ink-soft); }
+  .ledger tbody tr:last-child td { border-bottom: 0; }
+  .ledger tbody tr:hover { background: #fafcff; }
+  .ledger td.name { color: var(--ink); font-weight: 600; }
+  .ledger .num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 11px; }
+  .ledger .score { color: var(--ink); font-weight: 680; font-variant-numeric: tabular-nums; }
+  .rank { font-family: var(--mono); font-size: 10px; color: var(--ink-faint); }
+  .who-cell { display: flex; align-items: center; gap: 9px; }
+  .who-cell .avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--field); color: var(--blue-dark); display: grid; place-items: center; font-size: 9px; font-weight: 700; flex: none; }
+
+  /* ---------- library ---------- */
+  .lib-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 190px 120px 150px; gap: 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--rule-soft); }
+  .lib-row:first-child { border-top: 0; }
+  .lib-row:hover { background: #fafcff; }
+  .lib-code { font-family: var(--mono); font-size: 10.5px; color: var(--blue-dark); background: var(--field); border-radius: 3px; padding: 2px 6px; text-align: center; }
+  .lib-title { font-size: 14px; font-weight: 650; letter-spacing: -.012em; }
+  .lib-sub { font-size: 11.5px; color: var(--ink-faint); margin-top: 1px; }
+  .lib-stat { font-size: 11.5px; color: var(--ink-soft); }
+  .lib-stat b { display: block; font-size: 12px; color: var(--ink); font-weight: 600; }
+  .lib-actions { display: flex; justify-content: flex-end; gap: 5px; }
+
+  .editor-head { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  .editor-head h1 { font-size: 28px; font-weight: 680; letter-spacing: -.03em; }
+  .editor-head p { margin-top: 5px; font-size: 12.5px; color: var(--ink-faint); }
+  .editor-head .page-actions { margin-left: auto; display: flex; gap: 8px; }
+  .editor-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, .7fr); gap: 20px; align-items: start; }
+  .sheet { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); }
+  .sheet-head { padding: 12px 18px; border-bottom: 1px solid var(--rule); display: flex; align-items: center; gap: 10px; }
+  .sheet-head h2 { font-size: 12px; font-weight: 680; }
+  .sheet-body { padding: 18px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+  .field { display: block; }
+  .field > span { display: block; font-family: var(--mono); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 5px; font-weight: 600; }
+  .field input, .field select { width: 100%; border: 1px solid var(--rule); background: #fff; border-radius: 4px; padding: 8px 10px; font-size: 13px; }
+  .field input:focus { outline: 2px solid var(--blue); outline-offset: 1px; border-color: transparent; }
+  .field .hint { display: block; margin-top: 4px; font-size: 10.5px; color: var(--ink-faint); }
+  .question { border-top: 1px solid var(--rule); padding-top: 16px; margin-top: 16px; }
+  .question:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+  .q-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .q-top .label { color: var(--blue-dark); }
+  .q-top .remove { margin-left: auto; border: 0; background: none; font-size: 11px; color: var(--ink-faint); padding: 0; }
+  .q-top .remove:hover { color: var(--red); text-decoration: underline; }
+  .opt-row { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: center; margin-top: 6px; }
+  .opt-row input[type="radio"] { accent-color: var(--blue); width: 14px; height: 14px; }
+  .opt-row input[type="text"] { border: 1px solid var(--rule-soft); border-radius: 4px; padding: 6px 9px; font-size: 12px; background: #fff; }
+  .opt-row input[type="text"]:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); padding: 7px 0; border-bottom: 1px solid var(--rule-soft); }
+  .checks li:last-child { border-bottom: 0; }
+  .checks svg { width: 14px; height: 14px; color: var(--green); flex: none; }
+
+  /* ---------- live ---------- */
+  .live-layout { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .qr-panel { padding: 18px; }
+  .qr-frame { position: relative; background: #fff; border: 1px solid var(--rule); padding: 16px; display: grid; place-items: center; }
+  .qr-frame::before, .qr-frame::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--blue); }
+  .qr-frame::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+  .qr-frame::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+  .qr { width: 216px; height: 216px; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .join-line { margin-top: 14px; border: 1px solid var(--rule); border-radius: 4px; display: flex; align-items: center; background: #fff; }
+  .join-line code { padding: 9px 11px; font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .join-line button { margin-left: auto; align-self: stretch; border: 0; border-left: 1px solid var(--rule); background: var(--field); color: var(--blue-dark); padding: 0 11px; display: grid; place-items: center; border-radius: 0 3px 3px 0; }
+  .join-line button:hover { background: var(--field-deep); }
+  .join-line svg { width: 15px; height: 15px; }
+  .micro { font-size: 11px; color: var(--ink-faint); line-height: 1.5; }
+  .live-main { display: grid; gap: 20px; }
+  .live-card { background: var(--field); border: 1px solid #cfe0f6; border-radius: var(--r); padding: 20px; }
+  .live-card .chip { background: #d9e8fb; border-color: transparent; color: var(--blue-dark); }
+  .live-title { margin-top: 10px; font-size: clamp(21px, 2.2vw, 27px); font-weight: 680; letter-spacing: -.03em; }
+  .live-sub { margin-top: 2px; font-size: 12px; color: var(--ink-soft); }
+  .live-data { display: flex; align-items: flex-end; gap: clamp(20px, 4vw, 48px); margin-top: 20px; padding-top: 16px; border-top: 1px solid #cadcf3; flex-wrap: wrap; }
+  .live-data .big span { display: block; }
+  .timer { font-family: var(--mono); font-size: 38px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .timer small { font-size: 12px; color: var(--ink-faint); font-weight: 500; letter-spacing: 0; }
+  .stat-pair strong { display: block; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.1; }
+  .live-actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+  .feed { list-style: none; margin: 0; padding: 4px 0; }
+  .feed li { display: flex; align-items: center; gap: 9px; padding: 8px 18px; font-size: 12.5px; }
+  .feed li + li { border-top: 1px solid var(--rule-soft); }
+  .feed .time { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--ink-faint); }
+
+  /* ---------- history ---------- */
+  .history td { padding-top: 12px; padding-bottom: 12px; }
+  .actions { display: flex; justify-content: flex-end; gap: 5px; }
+
+  /* ---------- student ---------- */
+  body.student-mode { background: var(--field); }
+  body.student-mode .app { display: none; }
+  .student-wrap { max-width: 700px; margin: 0 auto; padding: 32px 18px 44px; animation: enter .3s ease-out both; }
+  .student-mast { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
+  .student-mast .brand-mark { background: var(--ink); }
+  .student-sheet { background: #fff; border: 1px solid #c9d9ee; border-radius: 8px; box-shadow: 0 20px 50px -40px rgba(10, 30, 56, .55); overflow: hidden; }
+  .sheet-top { padding: 24px 28px 20px; border-bottom: 1px solid var(--rule); display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .sheet-top h1 { font-size: 25px; font-weight: 680; letter-spacing: -.03em; }
+  .sheet-top p { margin-top: 4px; font-size: 12.5px; color: var(--ink-faint); }
+  .clock { margin-left: auto; border: 1px solid #c9ddf7; background: var(--blue-wash); border-radius: 4px; padding: 7px 12px; text-align: center; }
+  .clock span { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: var(--blue-dark); }
+  .clock strong { font-family: var(--mono); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sheet-inner { padding: 22px 28px 28px; }
+  .join-fields { display: grid; gap: 14px; max-width: 380px; }
+  .join-fields .btn { justify-content: center; padding: 9px 14px; }
+  .questions { list-style: none; margin: 0; padding: 0; }
+  .q { padding: 18px 0; border-bottom: 1px solid var(--rule-soft); }
+  .q:first-child { padding-top: 0; }
+  .q:last-child { border-bottom: 0; padding-bottom: 4px; }
+  .q h2 { font-size: 14px; font-weight: 650; line-height: 1.5; display: flex; gap: 9px; }
+  .q h2 .n { font-family: var(--mono); font-size: 10px; color: var(--blue); font-weight: 700; padding-top: 3px; flex: none; }
+  .opts { list-style: none; margin: 11px 0 0; padding: 0; display: grid; gap: 0; border: 1px solid var(--rule-soft); border-radius: 5px; overflow: hidden; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-size: 13px; color: var(--ink-soft); cursor: pointer; border-top: 1px solid var(--rule-soft); background: #fff; }
+  .opt:first-child { border-top: 0; }
+  .opt:hover { background: #f8fbff; }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .opt .letter { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--rule); display: grid; place-items: center; font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--ink-faint); flex: none; }
+  .opt:has(input:checked) { background: var(--blue-wash); color: var(--ink); }
+  .opt:has(input:checked) .letter { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .opt:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px; }
+  .submit-row { display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--rule); padding: 16px 28px 20px; background: #fbfdff; }
+  .submit-row p { font-size: 11.5px; color: var(--ink-faint); }
+  .submit-row .btn { margin-left: auto; padding: 9px 20px; }
+  .receipt { text-align: center; padding: 48px 28px 54px; }
+  .receipt .stamp { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #bfe0d5; color: var(--green); background: var(--green-wash); border-radius: 4px; padding: 5px 12px; font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  .receipt h1 { margin-top: 16px; font-size: 24px; font-weight: 680; letter-spacing: -.03em; }
+  .receipt p { margin-top: 7px; font-size: 13px; color: var(--ink-soft); }
+  .receipt small { display: block; margin-top: 18px; font-size: 11px; color: var(--ink-faint); }
+
+  /* ---------- prototype switch ---------- */
+  .proto-switch {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60;
+    display: flex; align-items: center; gap: 3px;
+    background: #fff; border: 1px solid var(--rule); border-radius: 6px;
+    padding: 4px 5px 4px 12px; box-shadow: 0 14px 30px -22px rgba(10, 30, 56, .55);
+    font-size: 11px; color: var(--ink-faint);
+  }
+  .proto-switch .proto-label { font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; padding-right: 6px; white-space: nowrap; color: var(--ink-soft); }
+  .proto-switch a { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 4px; color: var(--ink-soft); text-decoration: none; font-family: var(--mono); font-size: 10.5px; font-weight: 600; }
+  .proto-switch a:hover { background: var(--ground); }
+  .proto-switch a[aria-current="page"] { background: var(--blue); color: #fff; }
+  .proto-switch button { border: 1px solid var(--rule); background: #fff; border-radius: 4px; padding: 4px 9px; font-size: 10.5px; font-weight: 600; color: var(--ink-soft); margin-left: 5px; }
+  .proto-switch button:hover { background: var(--ground); color: var(--ink); }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1020px) {
+    .lib-row { grid-template-columns: 52px minmax(0, 1fr) 120px 150px; }
+    .lib-row .lib-stat { display: none; }
+    .grid-main { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 780px) {
+    .masthead-inner { min-height: 56px; gap: 16px; }
+    .brand-sub, .net, .who b { display: none; }
+    .tabs button { padding: 0 9px; font-size: 12px; }
+    .tab-text { display: none; }
+    .tabs button[aria-current="page"] .tab-text { display: inline; }
+    .session-strip { align-items: flex-start; }
+    .strip-actions { margin-left: 0; width: 100%; }
+    .editor-grid, .live-layout { grid-template-columns: 1fr; }
+    .lib-row { grid-template-columns: 46px minmax(0, 1fr) 90px; }
+    .lib-row .lib-actions { grid-column: 2 / -1; justify-content: flex-start; }
+    .lib-row .lib-code { align-self: start; }
+  }
+  @media (max-width: 560px) {
+    .content { padding: 20px 14px 34px; }
+    .metric-ledger { grid-template-columns: 1fr 1fr; }
+    .metric:nth-child(3) { border-left: 0; }
+    .metric:nth-child(-n+2) { border-bottom: 1px solid var(--rule-soft); }
+    .page-head { align-items: flex-start; }
+    .page-head .page-actions { margin-left: 0; width: 100%; }
+    .outcome-list { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .acc-grid { gap: 5px; height: 124px; }
+    .acc-labels { gap: 5px; }
+    .acc-foot { flex-direction: column; gap: 3px; }
+    .tabs { gap: 0; }
+    .tabs button { padding: 0 7px; }
+    .sheet-top, .sheet-inner, .submit-row { padding-left: 18px; padding-right: 18px; }
+    .submit-row { flex-wrap: wrap; }
+    .submit-row .btn { margin-left: 0; width: 100%; justify-content: center; }
+    .student-wrap { padding: 20px 12px 34px; }
+    .proto-switch { left: 12px; right: 12px; transform: none; justify-content: center; flex-wrap: wrap; padding-left: 8px; }
+  }
+</style>
+</head>
+<body>
+  <div class="app" id="teacher-app">
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5h3l7 10V5h3v14h-3L7 9v10H4Z"/></svg>
+          </span>
+          <span><span class="brand-name">LAN-CLASS</span><span class="brand-sub">Offline classroom console</span></span>
+        </div>
+        <nav class="tabs" aria-label="Sections">
+          <button type="button" data-view="dashboard" aria-current="page"><span class="tab-live" aria-hidden="true"></span><span class="tab-text">Dashboard</span></button>
+          <button type="button" data-view="library"><span class="tab-text">Quiz library</span></button>
+          <button type="button" data-view="live"><span class="tab-text">Live session</span></button>
+          <button type="button" data-view="history"><span class="tab-text">History</span></button>
+          <button type="button" data-view="account"><span class="tab-text">Account</span></button>
+        </nav>
+        <div class="masthead-right">
+          <span class="net"><i aria-hidden="true"></i>LAN · offline</span>
+          <span class="who"><span class="avatar">AO</span><b>Amara Osei</b></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Dashboard -->
+      <section class="view" id="dashboard-view">
+        <div class="session-strip" role="status">
+          <span class="strip-live"><span class="pulse" aria-hidden="true"></span>Live</span>
+          <span class="strip-title">Cell Biology — Unit 3</span>
+          <span class="strip-meta"><span><b>24</b> joined</span><span><b>18</b> submitted</span><span><b>08:42</b> remaining</span></span>
+          <div class="strip-actions">
+            <button type="button" class="btn small" data-goto="live">Open live session</button>
+            <button type="button" class="btn small danger">Stop</button>
+          </div>
+        </div>
+
+        <div class="page-head">
+          <div>
+            <h1>Classroom dashboard</h1>
+            <p class="lede">Participation, answer quality and the roster, updated as submissions arrive. One session at a time.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn small">Export CSV</button>
+            <button type="button" class="btn small">Refresh</button>
+          </div>
+        </div>
+
+        <div class="metric-ledger" aria-label="Session summary">
+          <div class="metric"><span class="label">Students joined</span><strong>24</strong><em>All present</em></div>
+          <div class="metric"><span class="label">Submitted</span><strong>18</strong><em>75% of the room</em></div>
+          <div class="metric"><span class="label">In progress</span><strong>6</strong><em>Answers arriving</em></div>
+          <div class="metric"><span class="label">Average score</span><strong>74<small>%</small></strong><em>+6 pts vs. last week</em></div>
+        </div>
+
+        <div class="grid-main">
+          <section class="panel" aria-labelledby="acc-title">
+            <div class="panel-head">
+              <h2 id="acc-title">Accuracy by question</h2>
+              <span class="right">Weakest: Q6 · 47%</span>
+            </div>
+            <div class="accuracy">
+              <div class="acc-grid" role="img" aria-label="Q1 92%, Q2 88%, Q3 75%, Q4 61%, Q5 84%, Q6 47%, Q7 70%, Q8 58%">
+                <div class="col"><b>92</b><span style="height:92%"></span></div>
+                <div class="col"><b>88</b><span style="height:88%"></span></div>
+                <div class="col"><b>75</b><span style="height:75%"></span></div>
+                <div class="col weak"><b>61</b><span style="height:61%"></span></div>
+                <div class="col"><b>84</b><span style="height:84%"></span></div>
+                <div class="col weak"><b>47</b><span style="height:47%"></span></div>
+                <div class="col weak"><b>70</b><span style="height:70%"></span></div>
+                <div class="col weak"><b>58</b><span style="height:58%"></span></div>
+              </div>
+              <div class="acc-labels" aria-hidden="true"><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span><span>Q5</span><span>Q6</span><span>Q7</span><span>Q8</span></div>
+              <div class="acc-foot"><span>Share of answered submissions that chose the correct option.</span><span>Live · 182 responses</span></div>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="outcome-title">
+            <div class="panel-head">
+              <h2 id="outcome-title">Answer outcomes</h2>
+              <span class="right">182 responses</span>
+            </div>
+            <div class="panel-body">
+              <div class="outcomes-bar" role="img" aria-label="129 correct, 41 incorrect, 12 unanswered">
+                <span style="width:70.9%;background:var(--green)"></span>
+                <span style="width:22.5%;background:var(--red)"></span>
+                <span style="width:6.6%;background:#c3d3e5"></span>
+              </div>
+              <ul class="outcome-list">
+                <li><span class="label"><i style="background:var(--green)"></i>Correct</span><strong>129</strong><small>70.9%</small></li>
+                <li><span class="label"><i style="background:var(--red)"></i>Incorrect</span><strong>41</strong><small>22.5%</small></li>
+                <li><span class="label"><i style="background:#c3d3e5"></i>Unanswered</span><strong>12</strong><small>6.6%</small></li>
+              </ul>
+            </div>
+          </section>
+        </div>
+
+        <div class="grid-main" style="grid-template-columns:minmax(0,1.65fr) minmax(280px,.95fr)">
+          <section class="panel" aria-labelledby="roster-title">
+            <div class="panel-head">
+              <h2 id="roster-title">Student roster</h2>
+              <span class="right">Select a row for the full answer record</span>
+            </div>
+            <div style="overflow:auto">
+              <table class="ledger">
+                <caption class="sr-only">Live roster with join time, status and score.</caption>
+                <thead><tr><th scope="col">Student</th><th scope="col">ID</th><th scope="col">Joined</th><th scope="col">Status</th><th scope="col">Score</th></tr></thead>
+                <tbody>
+                  <tr><td class="name"><span class="who-cell"><span class="avatar">PR</span>Priya Raman</span></td><td class="num">STU-1042</td><td class="num">09:02</td><td><span class="chip live">Submitted</span></td><td class="score">10/10</td></tr>
+                  <tr><td class="name"><span class="who-cell"><span class="avatar">JW</span>Jonas Weber</span></td><td class="num">STU-1088</td><td class="num">09:03</td><td><span class="chip live">Submitted</span></td><td class="score">9/10</td></tr>
+                  <tr><td class="name"><span class="who-cell"><span class="avatar">LH</span>Leila Haddad</span></td><td class="num">STU-1101</td><td class="num">09:03</td><td><span class="chip live">Submitted</span></td><td class="score">9/10</td></tr>
+                  <tr><td class="name"><span class="who-cell"><span class="avatar">MC</span>Marcus Chen</span></td><td class="num">STU-1076</td><td class="num">09:04</td><td><span class="chip live">Submitted</span></td><td class="score">8/10</td></tr>
+                  <tr><td class="name"><span class="who-cell"><span class="avatar">TN</span>Tomas Novak</span></td><td class="num">STU-1093</td><td class="num">09:06</td><td><span class="chip progress">In progress</span></td><td class="num">—</td></tr>
+                  <tr><td class="name"><span class="who-cell"><span class="avatar">HS</span>Hana Sato</span></td><td class="num">STU-1122</td><td class="num">09:06</td><td><span class="chip progress">In progress</span></td><td class="num">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="board-title">
+            <div class="panel-head">
+              <h2 id="board-title">Leaderboard</h2>
+              <span class="right">By score</span>
+            </div>
+            <table class="ledger">
+              <caption class="sr-only">Submitted quizzes ranked by score.</caption>
+              <thead><tr><th scope="col">#</th><th scope="col">Student</th><th scope="col">Score</th></tr></thead>
+              <tbody>
+                <tr><td class="rank">01</td><td class="name">Priya Raman</td><td class="score">10/10</td></tr>
+                <tr><td class="rank">02</td><td class="name">Jonas Weber</td><td class="score">9/10</td></tr>
+                <tr><td class="rank">03</td><td class="name">Leila Haddad</td><td class="score">9/10</td></tr>
+                <tr><td class="rank">04</td><td class="name">Marcus Chen</td><td class="score">8/10</td></tr>
+                <tr><td class="rank">05</td><td class="name">Sofia Almeida</td><td class="score">8/10</td></tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </section>
+
+      <!-- Library -->
+      <section class="view" id="library-view" hidden>
+        <div id="library-list">
+          <div class="page-head">
+            <div>
+              <h1>Quiz library</h1>
+              <p class="lede">Authored on this machine. A quiz is locked while its session is live.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn primary" id="new-quiz">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                New quiz
+              </button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="lib-row">
+              <span class="lib-code">CB-03</span>
+              <div><p class="lib-title">Cell Biology — Unit 3</p><p class="lib-sub">10 questions · 12 min limit</p></div>
+              <div class="lib-stat"><b>Live now</b>24 students joined</div>
+              <div><span class="chip live"><span class="pulse" aria-hidden="true"></span>Live</span></div>
+              <div class="lib-actions"><button type="button" class="btn small" data-goto="live">Open session</button><button type="button" class="btn small ghost" disabled>Edit</button></div>
+            </div>
+            <div class="lib-row">
+              <span class="lib-code">RM-01</span>
+              <div><p class="lib-title">Research Methods — Midterm Review</p><p class="lib-sub">20 questions · 25 min limit</p></div>
+              <div class="lib-stat"><b>Ready</b>Last run 5 Mar</div>
+              <div><span class="chip ready">Ready</span></div>
+              <div class="lib-actions"><button type="button" class="btn small">Preview</button><button type="button" class="btn small" data-edit>Edit</button></div>
+            </div>
+            <div class="lib-row">
+              <span class="lib-code">AW-02</span>
+              <div><p class="lib-title">Academic Writing: Citations</p><p class="lib-sub">8 questions · no time limit</p></div>
+              <div class="lib-stat"><b>Ready</b>Never run</div>
+              <div><span class="chip ready">Ready</span></div>
+              <div class="lib-actions"><button type="button" class="btn small">Preview</button><button type="button" class="btn small" data-edit>Edit</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="quiz-editor" hidden>
+          <div class="editor-head">
+            <div>
+              <h1>New quiz</h1>
+              <p>Questions are shuffled per student at session start.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn" data-close-editor>Cancel</button>
+              <button type="button" class="btn primary">Save quiz</button>
+            </div>
+          </div>
+
+          <div class="editor-grid">
+            <div class="sheet">
+              <div class="sheet-head"><h2>Quiz details</h2><span class="right label" style="margin-left:auto">Draft</span></div>
+              <div class="sheet-body">
+                <div class="form-row">
+                  <label class="field"><span>Title</span><input value="Cell Biology — Unit 3" autocomplete="off"></label>
+                  <label class="field"><span>Time limit (minutes)</span><input value="12" inputmode="numeric" autocomplete="off"><span class="hint">Blank means no limit.</span></label>
+                </div>
+
+                <div class="question">
+                  <div class="q-top"><span class="label">Question 01</span><button type="button" class="remove">Remove</button></div>
+                  <label class="field"><span>Prompt</span><input value="Which organelle produces ATP in eukaryotic cells?"></label>
+                  <div style="margin-top:10px">
+                    <div class="opt-row"><input type="radio" name="q1" checked aria-label="Mark option A correct"><input type="text" value="Mitochondrion" aria-label="Option A"></div>
+                    <div class="opt-row"><input type="radio" name="q1" aria-label="Mark option B correct"><input type="text" value="Ribosome" aria-label="Option B"></div>
+                    <div class="opt-row"><input type="radio" name="q1" aria-label="Mark option C correct"><input type="text" value="Golgi apparatus" aria-label="Option C"></div>
+                    <div class="opt-row"><input type="radio" name="q1" aria-label="Mark option D correct"><input type="text" value="Lysosome" aria-label="Option D"></div>
+                  </div>
+                </div>
+
+                <div class="question">
+                  <div class="q-top"><span class="label">Question 02</span><button type="button" class="remove">Remove</button></div>
+                  <label class="field"><span>Prompt</span><input value="During which phase of mitosis do chromosomes align at the cell equator?"></label>
+                  <div style="margin-top:10px">
+                    <div class="opt-row"><input type="radio" name="q2" aria-label="Mark option A correct"><input type="text" value="Prophase" aria-label="Option A"></div>
+                    <div class="opt-row"><input type="radio" name="q2" checked aria-label="Mark option B correct"><input type="text" value="Metaphase" aria-label="Option B"></div>
+                    <div class="opt-row"><input type="radio" name="q2" aria-label="Mark option C correct"><input type="text" value="Anaphase" aria-label="Option C"></div>
+                    <div class="opt-row"><input type="radio" name="q2" aria-label="Mark option D correct"><input type="text" value="Telophase" aria-label="Option D"></div>
+                  </div>
+                </div>
+
+                <div style="margin-top:14px"><button type="button" class="btn ghost">+ Add question</button></div>
+              </div>
+            </div>
+
+            <aside class="sheet">
+              <div class="sheet-head"><h2>Checks</h2></div>
+              <div class="sheet-body">
+                <ul class="checks">
+                  <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Title is set</li>
+                  <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>2 questions, 4 options each</li>
+                  <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>One correct answer per question</li>
+                </ul>
+                <p class="micro" style="margin-top:12px">Students see this quiz once, shuffled, with a single submission. No score is revealed.</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live -->
+      <section class="view" id="live-view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Live session</h1>
+            <p class="lede">One session at a time. Share the join code; every phone on the classroom network can open it.</p>
+          </div>
+          <div class="page-actions"><button type="button" class="btn" data-goto="dashboard">View dashboard</button></div>
+        </div>
+
+        <div class="live-layout">
+          <section class="panel qr-panel" aria-labelledby="join-title">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+              <h2 id="join-title" style="font-size:13px;font-weight:680">Join code</h2>
+              <span class="label" style="margin-left:auto">QR</span>
+            </div>
+            <div class="qr-frame"><div class="qr" id="qr" role="img" aria-label="Join QR code"></div></div>
+            <div class="join-line">
+              <code id="join-url">http://192.168.1.24:8000</code>
+              <button type="button" id="copy-join" aria-label="Copy join address" title="Copy join address">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+            </div>
+            <p class="micro" style="margin-top:12px">Scan, or type the address into a phone browser. No internet needed.</p>
+          </section>
+
+          <div class="live-main">
+            <section class="live-card" aria-labelledby="live-title">
+              <span class="chip"><span class="pulse" aria-hidden="true"></span>Accepting submissions</span>
+              <h2 class="live-title" id="live-title">Cell Biology — Unit 3</h2>
+              <p class="live-sub">Started 09:02 · 10 questions · shuffled per student</p>
+              <div class="live-data">
+                <div class="big"><span class="label">Time remaining</span><span class="timer">08:42 <small>/ 12 min</small></span></div>
+                <div class="stat-pair"><span class="label">Joined</span><strong>24</strong></div>
+                <div class="stat-pair"><span class="label">Submitted</span><strong>18</strong></div>
+                <div class="stat-pair"><span class="label">In progress</span><strong>6</strong></div>
+              </div>
+              <div class="live-actions">
+                <button type="button" class="btn danger">Stop session</button>
+                <button type="button" class="btn ghost">Download roster CSV</button>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="feed-title">
+              <div class="panel-head"><h2 id="feed-title">Recent joins</h2><span class="right">Live feed</span></div>
+              <ul class="feed">
+                <li><span class="who-cell"><span class="avatar">PR</span>Priya Raman</span><span class="time">09:02</span></li>
+                <li><span class="who-cell"><span class="avatar">JW</span>Jonas Weber</span><span class="time">09:03</span></li>
+                <li><span class="who-cell"><span class="avatar">LH</span>Leila Haddad</span><span class="time">09:03</span></li>
+                <li><span class="who-cell"><span class="avatar">MC</span>Marcus Chen</span><span class="time">09:04</span></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="view" id="history-view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Session history</h1>
+            <p class="lede">Finished and running sessions stay until you delete them. Open the dashboard or export the records.</p>
+          </div>
+        </div>
+        <div class="panel">
+          <table class="ledger history">
+            <caption class="sr-only">Sessions on this machine.</caption>
+            <thead><tr><th scope="col">Quiz</th><th scope="col">Started</th><th scope="col">Students</th><th scope="col">Status</th><th scope="col" style="text-align:right">Actions</th></tr></thead>
+            <tbody>
+              <tr><td class="name">Cell Biology — Unit 3</td><td class="num">12 Mar · 09:02</td><td class="num">24</td><td><span class="chip running">Running</span></td><td><div class="actions"><button type="button" class="btn small" data-goto="dashboard">Open</button><button type="button" class="btn small">Download</button></div></td></tr>
+              <tr><td class="name">Research Methods — Midterm Review</td><td class="num">5 Mar · 14:00</td><td class="num">31</td><td><span class="chip ended">Ended</span></td><td><div class="actions"><button type="button" class="btn small">Open</button><button type="button" class="btn small">Download</button><button type="button" class="btn small ghost">Delete</button></div></td></tr>
+              <tr><td class="name">Genetics Basics</td><td class="num">27 Feb · 11:20</td><td class="num">28</td><td><span class="chip ended">Ended</span></td><td><div class="actions"><button type="button" class="btn small">Open</button><button type="button" class="btn small">Download</button><button type="button" class="btn small ghost">Delete</button></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Account -->
+      <section class="view" id="account-view" hidden>
+        <div class="page-head">
+          <div><h1>Account</h1><p class="lede">The teacher account for this machine. One account, created on first run.</p></div>
+        </div>
+        <div class="editor-grid">
+          <div class="sheet">
+            <div class="sheet-head"><h2>Change password</h2></div>
+            <div class="sheet-body">
+              <div class="form-row" style="grid-template-columns:1fr">
+                <label class="field"><span>Current password</span><input type="password" autocomplete="current-password"></label>
+                <label class="field"><span>New password</span><input type="password" autocomplete="new-password"></label>
+              </div>
+              <button type="button" class="btn primary">Change password</button>
+            </div>
+          </div>
+          <aside class="sheet">
+            <div class="sheet-head"><h2>This machine</h2></div>
+            <div class="sheet-body">
+              <ul class="checks">
+                <li>Signed in as <b style="margin-left:auto">Amara Osei</b></li>
+                <li>Network <b style="margin-left:auto" class="mono">192.168.1.24</b></li>
+                <li>Storage <b style="margin-left:auto">lanq.db</b></li>
+              </ul>
+              <button type="button" class="btn ghost" style="margin-top:14px">Log out</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Student view -->
+  <div id="student-app" hidden>
+    <div class="student-wrap">
+      <div class="student-mast">
+        <span class="brand-mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5h3l7 10V5h3v14h-3L7 9v10H4Z"/></svg></span>
+        <span><span class="brand-name">LAN-CLASS</span><span class="brand-sub">Classroom quiz</span></span>
+      </div>
+
+      <div class="student-sheet">
+        <section id="student-join">
+          <div class="sheet-top">
+            <div>
+              <h1>Join the quiz</h1>
+              <p>Cell Biology — Unit 3 is open. Use the ID your teacher gave you.</p>
+            </div>
+          </div>
+          <div class="sheet-inner">
+            <form class="join-fields" id="join-form">
+              <label class="field"><span>Student ID</span><input name="student_id" value="STU-1042" autocomplete="off" required></label>
+              <label class="field"><span>Name</span><input name="name" value="Priya Raman" autocomplete="name" required></label>
+              <button type="submit" class="btn primary">Join quiz</button>
+            </form>
+            <p class="micro" style="margin-top:14px">Answers save as you go. You can submit once.</p>
+          </div>
+        </section>
+
+        <section id="student-quiz" hidden>
+          <div class="sheet-top">
+            <div>
+              <h1>Cell Biology — Unit 3</h1>
+              <p>10 questions · shuffled · answers save automatically</p>
+            </div>
+            <div class="clock"><span>Time left</span><strong id="student-timer">08:42</strong></div>
+          </div>
+          <div class="sheet-inner">
+            <ol class="questions">
+              <li class="q">
+                <h2><span class="n">01</span>Which organelle produces ATP in eukaryotic cells?</h2>
+                <ul class="opts">
+                  <li><label class="opt"><input type="radio" name="s1"><span class="letter">A</span>Mitochondrion</label></li>
+                  <li><label class="opt"><input type="radio" name="s1"><span class="letter">B</span>Ribosome</label></li>
+                  <li><label class="opt"><input type="radio" name="s1"><span class="letter">C</span>Golgi apparatus</label></li>
+                  <li><label class="opt"><input type="radio" name="s1"><span class="letter">D</span>Lysosome</label></li>
+                </ul>
+              </li>
+              <li class="q">
+                <h2><span class="n">02</span>During which phase of mitosis do chromosomes align at the cell equator?</h2>
+                <ul class="opts">
+                  <li><label class="opt"><input type="radio" name="s2"><span class="letter">A</span>Prophase</label></li>
+                  <li><label class="opt"><input type="radio" name="s2"><span class="letter">B</span>Metaphase</label></li>
+                  <li><label class="opt"><input type="radio" name="s2"><span class="letter">C</span>Anaphase</label></li>
+                  <li><label class="opt"><input type="radio" name="s2"><span class="letter">D</span>Telophase</label></li>
+                </ul>
+              </li>
+              <li class="q">
+                <h2><span class="n">03</span>What is the primary function of the cell membrane?</h2>
+                <ul class="opts">
+                  <li><label class="opt"><input type="radio" name="s3"><span class="letter">A</span>Store genetic material</label></li>
+                  <li><label class="opt"><input type="radio" name="s3"><span class="letter">B</span>Regulate what enters and leaves the cell</label></li>
+                  <li><label class="opt"><input type="radio" name="s3"><span class="letter">C</span>Synthesise proteins</label></li>
+                  <li><label class="opt"><input type="radio" name="s3"><span class="letter">D</span>Produce energy</label></li>
+                </ul>
+              </li>
+            </ol>
+          </div>
+          <div class="submit-row">
+            <p>3 of 10 answered</p>
+            <button type="button" class="btn primary" id="submit-quiz">Submit answers</button>
+          </div>
+        </section>
+
+        <section id="student-receipt" hidden>
+          <div class="receipt">
+            <span class="stamp">Recorded</span>
+            <h1>Your answers are in.</h1>
+            <p>You may close this page. Your teacher has the record.</p>
+            <small>One submission per student · no score is shown.</small>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <nav class="proto-switch" aria-label="Prototype switcher">
+    <span class="proto-label">Prototype 02 · Margin</span>
+    <a href="/1" title="Prototype 1">1</a>
+    <a href="/2" aria-current="page" title="Prototype 2">2</a>
+    <a href="/3" title="Prototype 3">3</a>
+    <button type="button" id="view-toggle">Student view</button>
+  </nav>
+
+<script>
+(function () {
+  const views = {};
+  document.querySelectorAll("main.content > section.view").forEach(el => { views[el.id.replace("-view", "")] = el; });
+  const tabs = document.querySelectorAll(".tabs button[data-view]");
+
+  function showView(name) {
+    if (!views[name]) return;
+    Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
+    tabs.forEach(tab => {
+      if (tab.dataset.view === name) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  tabs.forEach(tab => tab.addEventListener("click", () => showView(tab.dataset.view)));
+  document.querySelectorAll("[data-goto]").forEach(btn => {
+    btn.addEventListener("click", () => showView(btn.dataset.goto));
+  });
+
+  const list = document.getElementById("library-list");
+  const editor = document.getElementById("quiz-editor");
+  document.getElementById("new-quiz").addEventListener("click", () => { list.hidden = true; editor.hidden = false; });
+  document.querySelectorAll("[data-edit]").forEach(btn => btn.addEventListener("click", () => { list.hidden = true; editor.hidden = false; }));
+  document.querySelector("[data-close-editor]").addEventListener("click", () => { editor.hidden = true; list.hidden = false; });
+
+  const teacher = document.getElementById("teacher-app");
+  const student = document.getElementById("student-app");
+  const toggle = document.getElementById("view-toggle");
+  const join = document.getElementById("student-join");
+  const quiz = document.getElementById("student-quiz");
+  const receipt = document.getElementById("student-receipt");
+
+  toggle.addEventListener("click", () => {
+    const studentOn = student.hidden;
+    student.hidden = !studentOn;
+    teacher.hidden = studentOn;
+    document.body.classList.toggle("student-mode", studentOn);
+    toggle.textContent = studentOn ? "Teacher view" : "Student view";
+  });
+
+  document.getElementById("join-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    join.hidden = true;
+    quiz.hidden = false;
+  });
+  document.getElementById("submit-quiz").addEventListener("click", () => {
+    quiz.hidden = true;
+    receipt.hidden = false;
+  });
+
+  (function drawQr() {
+    const el = document.getElementById("qr");
+    const n = 25, size = 216, cell = size / n;
+    let seed = 714013;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const isFinder = (x, y) => [[0, 0], [n - 7, 0], [0, n - 7]].some(([zx, zy]) => x >= zx && x < zx + 7 && y >= zy && y < zy + 7);
+    let rects = "";
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        let on;
+        if (isFinder(x, y)) {
+          const zx = x >= n - 7 ? n - 7 : 0;
+          const zy = y >= n - 7 ? n - 7 : 0;
+          const lx = x - zx, ly = y - zy;
+          on = lx === 0 || lx === 6 || ly === 0 || ly === 6 || (lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4);
+        } else if ((x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9)) {
+          on = false;
+        } else {
+          on = rand() > 0.5;
+        }
+        if (on) rects += '<rect x="' + (x * cell).toFixed(2) + '" y="' + (y * cell).toFixed(2) + '" width="' + cell.toFixed(2) + '" height="' + cell.toFixed(2) + '"/>';
+      }
+    }
+    el.innerHTML = '<svg viewBox="0 0 ' + size + ' ' + size + '" role="presentation" fill="#0a1e38">' + rects + '</svg>';
+  })();
+
+  document.getElementById("copy-join").addEventListener("click", async (event) => {
+    const text = document.getElementById("join-url").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      event.currentTarget.setAttribute("aria-label", "Copied");
+    } catch (err) {
+      window.prompt("Copy the join address:", text);
+    }
+  });
+
+  (function timer() {
+    let left = 8 * 60 + 42;
+    const el = document.getElementById("student-timer");
+    const tick = () => {
+      left = left > 0 ? left - 1 : 8 * 60 + 42;
+      if (el) el.textContent = String(Math.floor(left / 60)) + ":" + String(left % 60).padStart(2, "0");
+    };
+    tick();
+    setInterval(tick, 1000);
+  })();
+})();
+</script>
+</body>
+</html>

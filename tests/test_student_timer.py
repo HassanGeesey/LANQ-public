@@ -252,3 +252,4 @@ def test_stopping_with_an_untimed_quiz_still_finalizes_in_progress_students(
     assert row["score"] == 0
     assert row["finalized_by"] == "stop"
     assert row["submitted_at"] is not None
+

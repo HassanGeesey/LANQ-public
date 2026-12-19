@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel
 
 from lanq.clock import utcnow
+from lanq.roster_storage import roster_students
 from lanq.sessions import active_session, snapshot_of
 
 JOIN_VALIDATION_FAILED = "Join validation failed"
@@ -43,7 +44,21 @@ def join_errors(body: JoinIn) -> list[dict[str, str]]:
     return errors
 
 
-def roster_student_id(active: sqlite3.Row, student_id: str) -> str | None:
+def roster_student_id(
+    conn: sqlite3.Connection, active: sqlite3.Row, student_id: str
+) -> str | None:
+    roster_id = (
+        active["roster_id"]
+        if "roster_id" in active.keys()
+        else None
+    )
+    if roster_id is not None:
+        row = conn.execute(
+            "SELECT student_id FROM roster_students "
+            "WHERE roster_id = ? AND student_id_key = ?",
+            (int(roster_id), student_id.casefold()),
+        ).fetchone()
+        return str(row["student_id"]) if row is not None else None
     snapshot = snapshot_of(active)
     if "allowed_student_ids" not in snapshot:
         return student_id

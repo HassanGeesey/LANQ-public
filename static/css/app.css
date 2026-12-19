@@ -1106,6 +1106,72 @@ button.ghost:hover:not(:disabled) {
   border-radius: var(--radius-lg);
   background: var(--surface);
   text-align: center;
+.roster-library {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.roster-library-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster-library-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #edf3fa;
+}
+.roster-library-item:last-child { border-bottom: 0; }
+.roster-library-item > div:first-child { min-width: 0; }
+.roster-library-item strong,
+.roster-library-item small { display: block; }
+.roster-library-item small {
+  margin-top: 0.2rem;
+  color: var(--ink-faint);
+}
+.roster-library-item .roster-library-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+.roster-editor {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.roster-editor form { display: grid; gap: 0.6rem; }
+.roster-editor textarea { width: 100%; }
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.check-row input { width: auto; }
+.roster-editor-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.roster-csv-preview {
+  max-height: 18rem;
+  overflow: auto;
+}
+.live-roster-membership {
+  margin: 0 0 1rem;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.live-roster-membership summary { cursor: pointer; }
+.live-roster-membership ul {
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0.5rem 0 0;
+  padding-left: 1.4rem;
+}
+
 }
 .empty-state h3 { margin-bottom: 0.35rem; }
 .empty-state p {

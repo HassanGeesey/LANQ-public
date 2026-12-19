@@ -52,6 +52,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
           <span class="tab-text">Library</span>
         </button>
+        <button type="button" class="tab" data-tab="rosters">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3" cy="6" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="3" cy="18" r="1"/></svg>
+          <span class="tab-text">Rosters</span>
+        </button>
         <button type="button" class="tab" data-tab="files">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>
           <span class="tab-text">Files</span>
@@ -96,9 +100,23 @@
                 </label>
 
                 <div class="session-picker roster-picker">
-                  <label for="session-roster-file">Student ID CSV</label>
-                  <input type="file" id="session-roster-file" accept=".csv,text/csv">
-                  <p id="roster-file-note" class="field-note" aria-live="polite">One student ID per row. First row may be a header.</p>
+                  <label for="session-roster-source">Student roster</label>
+                  <select id="session-roster-source">
+                    <option value="upload">Upload CSV for this run</option>
+                  </select>
+                  <div id="session-roster-upload">
+                    <label for="session-roster-file">Student ID CSV</label>
+                    <input type="file" id="session-roster-file" accept=".csv,text/csv">
+                    <p id="roster-file-note" class="field-note" aria-live="polite">One student ID per row. First row may be a header.</p>
+                    <label class="check-row" for="save-uploaded-roster">
+                      <input type="checkbox" id="save-uploaded-roster">
+                      Save this roster for later
+                    </label>
+                    <label id="session-roster-name-field" hidden>
+                      Saved roster name
+                      <input id="session-roster-name" maxlength="100" autocomplete="off">
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -286,6 +304,10 @@
               <caption>Submissions, ranked by score.</caption>
               <thead><tr><th scope="col">Rank</th><th scope="col">Student ID</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Submitted</th></tr></thead>
               <tbody id="leaderboard-body"></tbody>
+            <details id="live-roster-membership" class="live-roster-membership">
+              <summary id="live-roster-membership-summary">Current roster membership</summary>
+              <ul id="live-roster-membership-list"></ul>
+            </details>
             </table>
           </section>
 
@@ -395,6 +417,51 @@
             <h2>File library</h2>
             <p class="section-lede">Share files with students over the LAN. Files stay available even during a live activity.</p>
           </div>
+      <section id="rosters-tab" hidden>
+        <section id="roster-library" class="dashboard-section roster-library">
+          <div class="section-head">
+            <div>
+              <h2>Student rosters</h2>
+              <p class="muted">Save and edit class lists to reuse when starting a quiz.</p>
+            </div>
+            <button type="button" id="roster-create-button" class="primary">New roster</button>
+          </div>
+          <div id="rosters-error" class="field-error" role="alert" hidden></div>
+          <p id="rosters-empty" class="muted" hidden>No saved rosters yet.</p>
+          <ul id="roster-list" class="roster-library-list"></ul>
+
+          <section id="roster-editor" class="roster-editor" hidden>
+            <h3 id="roster-editor-heading">New roster</h3>
+            <form id="roster-editor-form">
+              <label for="roster-name">Roster name</label>
+              <input id="roster-name" maxlength="100" autocomplete="off" required>
+              <label for="roster-csv-text">Students (CSV)</label>
+              <textarea id="roster-csv-text" rows="7" required
+                aria-describedby="roster-csv-note"></textarea>
+              <p id="roster-csv-note" class="field-note">
+                Enter one student ID per row, or an ID and optional name. Headers such as student_id,id,name are supported.
+              </p>
+              <label for="roster-csv-file">Upload CSV</label>
+              <input id="roster-csv-file" type="file" accept=".csv,text/csv">
+              <button type="button" id="preview-roster-button">Preview roster</button>
+              <div id="roster-csv-preview" class="roster-csv-preview" hidden>
+                <p id="roster-preview-count" class="muted"></p>
+                <table class="results-table">
+                  <caption>Students in this roster</caption>
+                  <thead><tr><th scope="col">Student ID</th><th scope="col">Name</th></tr></thead>
+                  <tbody id="roster-preview-body"></tbody>
+                </table>
+              </div>
+              <div id="roster-editor-error" class="field-error" role="alert" hidden></div>
+              <div class="roster-editor-actions">
+                <button type="submit" id="roster-save-button" class="primary">Save roster</button>
+                <button type="button" id="roster-cancel-button">Cancel</button>
+              </div>
+            </form>
+          </section>
+        </section>
+      </section>
+
         </div>
 
         <section class="dashboard-panel" aria-labelledby="file-upload-title" style="margin-bottom:1.25rem;">
@@ -521,3 +588,4 @@
   <script src="/static/js/admin.js"></script>
 </body>
 </html>
+

@@ -1,10 +1,10 @@
 const views = ["setup", "login", "dashboard"];
-const tabs = ["dashboard", "library", "files", "history", "account"];
+const tabs = ["dashboard", "library", "rosters", "files", "history", "account"];
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 6;
 const POLL_INTERVAL_MS = 3000;
 const ROSTER_STORAGE_KEY = "lanq.roster.last";
-const ROSTER_HEADER_IDS = new Set(["id", "student_id"]);
+const ROSTER_HEADER_IDS = new Set(["id", "studentid"]);
 const ROSTER_FILTERS = ["all", "joined", "in_progress", "submitted", "left"];
 let libraryFilter = "all";
 let historyFilter = "all";
@@ -35,9 +35,12 @@ function drilldownUrl(participantId) {
 }
 
 let quizzes = [];
+let rosters = [];
 let draft = null;
 let draftDirty = false;
 let editorErrors = {};
+let rosterDraftId = null;
+let rosterPreviewText = null;
 let liveTimer = null;
 let reviewSession = null;
 let sessionCountdownTimer = null;
@@ -177,7 +180,8 @@ function rosterIdCount(text) {
   parseRosterRows(text.replace(/^\uFEFF/, "")).forEach((row, index) => {
     if (!row.some((cell) => cell.trim())) return;
     const first = (row[0] || "").trim();
-    if (index === 0 && ROSTER_HEADER_IDS.has(first.toLowerCase())) return;
+    const header = first.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (index === 0 && ROSTER_HEADER_IDS.has(header)) return;
     const key = first.toLowerCase();
     if (!key || seen.has(key)) return;
     seen.add(key);
@@ -291,6 +295,198 @@ async function loadLibrary() {
   quizzes = await requestJson("GET", "/api/admin/quizzes");
   renderLibrary();
   renderSessionPicker();
+}
+
+async function loadRosters() {
+  rosters = await requestJson("GET", "/api/admin/rosters");
+  renderRosterErrors(document.getElementById("rosters-error"), "");
+  renderRosterLibrary();
+  renderSessionRosterSource();
+}
+
+function renderSessionRosterSource() {
+  const select = document.getElementById("session-roster-source");
+  const selected = select.value || "upload";
+  select.innerHTML = "";
+  const upload = document.createElement("option");
+  upload.value = "upload";
+  upload.textContent = "Upload CSV for this run";
+  select.appendChild(upload);
+  for (const roster of rosters) {
+    const option = document.createElement("option");
+    option.value = String(roster.id);
+    option.textContent = `${roster.name} Â· ${roster.students.length} ${
+      roster.students.length === 1 ? "student" : "students"
+    }`;
+    select.appendChild(option);
+  }
+  select.value = rosters.some((roster) => String(roster.id) === selected)
+    ? selected
+    : "upload";
+  const uploadSelected = select.value === "upload";
+  document.getElementById("session-roster-upload").hidden = !uploadSelected;
+  const saveField = document.getElementById("session-roster-name-field");
+  const save = document.getElementById("save-uploaded-roster").checked;
+  saveField.hidden = !uploadSelected || !save;
+  document.getElementById("session-roster-name").required =
+    uploadSelected && save;
+}
+
+function rosterCsv(students) {
+  const encode = (value) => {
+    const text = String(value || "");
+    return /[",\r\n]/.test(text)
+      ? `"${text.replace(/"/g, '""')}"`
+      : text;
+  };
+  return [
+    "student_id,name",
+    ...students.map(
+      (student) =>
+        `${encode(student.student_id)},${encode(student.name || "")}`
+    ),
+  ].join("\n");
+}
+
+function renderRosterErrors(element, message, errors = []) {
+  element.textContent = "";
+  if (errors.length) {
+    const heading = document.createElement("p");
+    heading.textContent = message;
+    element.appendChild(heading);
+    const list = document.createElement("ul");
+    for (const error of errors) {
+      const item = document.createElement("li");
+      item.textContent = error.message || "Invalid value";
+      list.appendChild(item);
+    }
+    element.appendChild(list);
+  } else {
+    element.textContent = message || "";
+  }
+  element.hidden = !message && errors.length === 0;
+}
+
+function setRosterEditorError(message, errors = []) {
+  renderRosterErrors(
+    document.getElementById("roster-editor-error"),
+    message,
+    errors
+  );
+}
+
+function renderRosterPreview(students) {
+  const body = document.getElementById("roster-preview-body");
+  body.innerHTML = "";
+  for (const student of students) {
+    const row = document.createElement("tr");
+    const id = document.createElement("td");
+    id.textContent = student.student_id;
+    const name = document.createElement("td");
+    name.textContent = student.name || "";
+    row.append(id, name);
+    body.appendChild(row);
+  }
+  document.getElementById("roster-preview-count").textContent =
+    `${students.length} ${students.length === 1 ? "student" : "students"}`;
+  document.getElementById("roster-csv-preview").hidden = false;
+}
+
+function renderRosterLibrary() {
+  const list = document.getElementById("roster-list");
+  list.innerHTML = "";
+  document.getElementById("rosters-empty").hidden = rosters.length > 0;
+  for (const roster of rosters) {
+    const item = document.createElement("li");
+    item.className = "roster-library-item";
+    const summary = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = roster.name;
+    const count = document.createElement("small");
+    count.textContent = `${roster.students.length} ${
+      roster.students.length === 1 ? "student" : "students"
+    }`;
+    summary.append(name, count);
+    const actions = document.createElement("div");
+    actions.className = "roster-library-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => openRosterEditor(roster));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => deleteRoster(roster));
+    actions.append(edit, remove);
+    item.append(summary, actions);
+    list.appendChild(item);
+  }
+}
+
+function openRosterEditor(roster = null) {
+  rosterDraftId = roster ? roster.id : null;
+  const text = roster ? rosterCsv(roster.students) : "";
+  document.getElementById("roster-editor-heading").textContent = roster
+    ? `Edit ${roster.name}`
+    : "New roster";
+  document.getElementById("roster-name").value = roster ? roster.name : "";
+  document.getElementById("roster-csv-text").value = text;
+  document.getElementById("roster-csv-file").value = "";
+  document.getElementById("roster-editor").hidden = false;
+  setRosterEditorError("");
+  if (roster) {
+    rosterPreviewText = text;
+    renderRosterPreview(roster.students);
+  } else {
+    rosterPreviewText = null;
+    document.getElementById("roster-csv-preview").hidden = true;
+  }
+  document.getElementById("roster-name").focus();
+}
+
+function closeRosterEditor() {
+  rosterDraftId = null;
+  rosterPreviewText = null;
+  document.getElementById("roster-editor-form").reset();
+  document.getElementById("roster-csv-preview").hidden = true;
+  document.getElementById("roster-editor").hidden = true;
+  setRosterEditorError("");
+}
+
+async function previewRosterCsv() {
+  const csvText = document.getElementById("roster-csv-text").value;
+  setRosterEditorError("");
+  try {
+    const preview = await postJson("/api/admin/rosters/preview", {
+      csv_text: csvText,
+    });
+    rosterPreviewText = csvText;
+    renderRosterPreview(preview.students);
+  } catch (error) {
+    rosterPreviewText = null;
+    document.getElementById("roster-csv-preview").hidden = true;
+    setRosterEditorError(error.message, error.errors || []);
+  }
+}
+
+async function deleteRoster(roster) {
+  const confirmed = await askConfirm({
+    title: `Delete "${roster.name}"?`,
+    message: "This saved roster will be removed. This cannot be undone.",
+    acceptLabel: "Delete roster",
+  });
+  if (!confirmed) return;
+  try {
+    await requestJson("DELETE", `/api/admin/rosters/${roster.id}`);
+    await loadRosters();
+    showSuccess("Roster deleted.");
+  } catch (error) {
+    renderRosterErrors(
+      document.getElementById("rosters-error"),
+      error.message,
+      error.errors || []
+    );
+  }
 }
 
 function quizTimeLabel(quiz) {
@@ -984,7 +1180,11 @@ function drilldownOptionHtml(question, option, optionIndex) {
 function renderDrilldown(data) {
   const participant = data.participant;
   const status = STATUS_LABELS[participant.status] || participant.status;
-  const score = participant.score === null ? "" : ` · Score ${participant.score}`;
+  const questionCount = data.questions.length;
+  const score =
+    participant.score === null
+      ? ""
+      : ` · Score ${participant.score}/${questionCount}`;
   document.getElementById("drilldown-title").textContent = participant.name;
   document.getElementById("drilldown-meta").textContent =
     `${participant.student_id} · ${status}${score}`;
@@ -1257,6 +1457,30 @@ function renderLiveResults(data) {
   const submittedCount = data.leaderboard.length;
   const notStartedCount = data.roster.filter(
     (entry) => entry.status === "joined"
+  const allowedStudents = Array.isArray(data.allowed_students)
+    ? data.allowed_students
+    : [];
+  const membership = document.getElementById("live-roster-membership");
+  const membershipKey = JSON.stringify(allowedStudents);
+  if (membership.dataset.membership !== membershipKey) {
+    membership.dataset.membership = membershipKey;
+    const membershipList = document.getElementById(
+      "live-roster-membership-list"
+    );
+    membershipList.innerHTML = "";
+    for (const student of allowedStudents) {
+      const item = document.createElement("li");
+      item.textContent = student.name
+        ? `${student.student_id} â€” ${student.name}`
+        : student.student_id;
+      membershipList.appendChild(item);
+    }
+  }
+  document.getElementById("live-roster-membership-summary").textContent =
+    `Current roster membership Â· ${allowedStudents.length} ${
+      allowedStudents.length === 1 ? "student" : "students"
+    }`;
+
   ).length;
   const inProgressCount = data.roster.filter(
     (entry) => entry.status === "in_progress"
@@ -1337,10 +1561,12 @@ function renderLiveResults(data) {
   document.getElementById("roster-empty").textContent = data.roster.length
     ? "No students match this filter."
     : "No participants yet.";
+  const questionCount = data.accuracy.length;
   for (const entry of shown) {
     const row = document.createElement("tr");
     const label = STATUS_LABELS[entry.status] || entry.status;
-    const score = entry.score === null ? "—" : String(entry.score);
+    const score =
+      entry.score === null ? "-" : `${entry.score}/${questionCount}`;
     row.innerHTML = `
       <td>${escapeHtml(entry.student_id)}</td>
       <td>${escapeHtml(entry.name)}</td>
@@ -1359,11 +1585,12 @@ function renderLiveResults(data) {
     data.leaderboard.length === 0;
   for (const entry of data.leaderboard) {
     const row = document.createElement("tr");
+    const score = `${entry.score}/${questionCount}`;
     row.innerHTML = `
       <td>${escapeHtml(entry.rank)}</td>
       <td>${escapeHtml(entry.student_id)}</td>
       <td>${escapeHtml(entry.name)}</td>
-      <td>${escapeHtml(entry.score)}</td>
+      <td>${escapeHtml(score)}</td>
       <td>${escapeHtml(formatTimestamp(entry.submitted_at))}</td>`;
     wireParticipantRow(row, entry.id);
     boardBody.appendChild(row);
@@ -1640,10 +1867,29 @@ async function startSession() {
   clearNotice();
   setSessionStartError("");
   const quizId = Number(document.getElementById("session-quiz-select").value);
-  let csvText = pendingRosterText;
-  if (!csvText) {
-    const file = document.getElementById("session-roster-file").files[0];
-    if (!file) {
+  const source = document.getElementById("session-roster-source").value;
+  const payload = { quiz_id: quizId };
+  let uploadedCsv = null;
+  if (source === "upload") {
+    uploadedCsv = pendingRosterText;
+    if (!uploadedCsv) {
+      const file = document.getElementById("session-roster-file").files[0];
+      if (!file) {
+        setSessionStartError(
+          "Choose a CSV of student IDs, or select the last roster."
+        );
+        return;
+      }
+      try {
+        uploadedCsv = await file.text();
+      } catch (err) {
+        setSessionStartError(
+          "Could not read that file. Choose a CSV of student IDs."
+        );
+        return;
+      }
+    }
+    if (rosterIdCount(uploadedCsv) === 0) {
       setSessionStartError(
         "Choose a CSV of student IDs, or select the last roster."
       );
@@ -1674,6 +1920,10 @@ async function startSession() {
   } catch (err) {
     if (err.errors && err.errors.length) {
       setSessionStartError(err.errors.map((error) => error.message).join(" "));
+    document.getElementById("save-uploaded-roster").checked = false;
+    document.getElementById("session-roster-name").value = "";
+    renderSessionRosterSource();
+    if (payload.save_roster_name) await loadRosters();
     } else {
       setSessionStartError(err.message);
     }
@@ -1795,6 +2045,8 @@ for (const button of document.querySelectorAll("#tab-bar .tab")) {
     }
   });
 }
+    } else if (button.dataset.tab === "rosters") {
+      loadRosters();
 
 document
   .getElementById("file-upload-form")
@@ -1879,7 +2131,70 @@ document.getElementById("new-quiz-button").addEventListener("click", () => {
 });
 
 document.getElementById("empty-new-quiz-button").addEventListener("click", () => {
+document
+  .getElementById("roster-create-button")
+  .addEventListener("click", () => openRosterEditor());
+
+document
+  .getElementById("roster-cancel-button")
+  .addEventListener("click", closeRosterEditor);
+
+document
+  .getElementById("preview-roster-button")
+  .addEventListener("click", previewRosterCsv);
   openEditor(null, "quiz");
+document
+  .getElementById("roster-csv-text")
+  .addEventListener("input", () => {
+    rosterPreviewText = null;
+    document.getElementById("roster-csv-preview").hidden = true;
+    setRosterEditorError("");
+  });
+
+document
+  .getElementById("roster-csv-file")
+  .addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      document.getElementById("roster-csv-text").value = await file.text();
+      rosterPreviewText = null;
+      await previewRosterCsv();
+    } catch (error) {
+      setRosterEditorError(
+        "Could not read that file. Choose a CSV of student IDs and optional names."
+      );
+    }
+  });
+
+document
+  .getElementById("roster-editor-form")
+  .addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const csvText = document.getElementById("roster-csv-text").value;
+    if (rosterPreviewText !== csvText) {
+      setRosterEditorError("Preview the current roster before saving.");
+      return;
+    }
+    const payload = {
+      name: document.getElementById("roster-name").value.trim(),
+      csv_text: csvText,
+    };
+    try {
+      await requestJson(
+        rosterDraftId === null ? "POST" : "PUT",
+        rosterDraftId === null
+          ? "/api/admin/rosters"
+          : `/api/admin/rosters/${rosterDraftId}`,
+        payload
+      );
+      closeRosterEditor();
+      await loadRosters();
+      showSuccess("Roster saved.");
+    } catch (error) {
+      setRosterEditorError(error.message, error.errors || []);
+    }
+  });
 });
 
 const newPollBtn = document.getElementById("new-poll-button");
@@ -2018,6 +2333,17 @@ document
 
 document.getElementById("session-copy-url").addEventListener("click", () => {
   const url = document.getElementById("session-join-url").textContent;
+document
+  .getElementById("session-roster-source")
+  .addEventListener("change", () => {
+    setSessionStartError("");
+    renderSessionRosterSource();
+  });
+
+document
+  .getElementById("save-uploaded-roster")
+  .addEventListener("change", renderSessionRosterSource);
+
   if (!url) return;
   const button = document.getElementById("session-copy-url");
   if (copyText(url)) {

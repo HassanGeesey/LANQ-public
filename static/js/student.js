@@ -53,7 +53,7 @@ function showFileLibrary(show) {
   }
 }
 
-function showMessage(text, score) {
+function showMessage(text, score, questionCount) {
   stopCountdown();
   stopHeartbeat();
   stopWaiting();
@@ -68,16 +68,28 @@ function showMessage(text, score) {
   el.hidden = false;
   if (text === MESSAGES.expired) {
     el.className = "receipt";
+    const scoreText =
+      score !== undefined && questionCount !== undefined
+        ? ` Score: ${score}/${questionCount}.`
+        : "";
     el.innerHTML =
       '<div class="receipt-stamp">Time&#39;s up</div>' +
-      '<p class="receipt-text">Your time ran out, so your saved answers were submitted.</p>' +
+      '<p class="receipt-text">Your time ran out, so your saved answers were submitted.' +
+      escapeHtml(scoreText) +
+      "</p>" +
       '<p class="receipt-note">You may close this page. Your teacher has the record.</p>';
   } else if (text === MESSAGES.submittedSuccess) {
     el.className = "receipt";
+    const scoreValue =
+      score !== undefined && questionCount !== undefined
+        ? `${score}/${questionCount}`
+        : score !== undefined
+          ? String(score)
+          : null;
     const scoreHtml =
-      score !== undefined
+      scoreValue !== null
         ? '<p class="receipt-score">Score: <strong>' +
-          escapeHtml(String(score)) +
+          escapeHtml(scoreValue) +
           "</strong></p>"
         : "";
     el.innerHTML =
@@ -723,14 +735,18 @@ async function refresh() {
     showJoin("");
   } else {
     if (state === "submitted" && justSubmitted) {
-      showMessage(MESSAGES.submittedSuccess, payload.score);
+      showMessage(MESSAGES.submittedSuccess, payload.score, payload.question_count);
       justSubmitted = false;
     } else {
       justSubmitted = false;
       let text = MESSAGES[state] || MESSAGES.no_quiz;
       // A Q&A that just ended says goodbye instead of dropping straight to idle.
       if (wasQna && state === "no_quiz") text = MESSAGES.qna_ended;
-      showMessage(text);
+      if (state === "submitted" || state === "expired") {
+        showMessage(text, payload.score, payload.question_count);
+      } else {
+        showMessage(text);
+      }
     }
   }
 }

@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS activity_runs (
     id INTEGER PRIMARY KEY,
     type TEXT NOT NULL CHECK (type IN ('quiz', 'poll', 'qna')),
     template_id INTEGER,
+    roster_id INTEGER REFERENCES rosters(id) ON DELETE SET NULL,
     title TEXT NOT NULL,
     config_json TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('active', 'ended')),
@@ -118,6 +119,23 @@ CREATE TABLE IF NOT EXISTS files (
     content_type TEXT NOT NULL,
     size_bytes INTEGER NOT NULL,
     uploaded_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rosters (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS roster_students (
+    roster_id INTEGER NOT NULL REFERENCES rosters(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    student_id TEXT NOT NULL,
+    student_id_key TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (roster_id, student_id_key),
+    UNIQUE (roster_id, position)
 );
 """
 
@@ -221,6 +239,17 @@ def _migrate_participants_add_finalized_by(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE participants ADD COLUMN finalized_by TEXT")
 
 
+def _migrate_activity_runs_add_roster_id(conn: sqlite3.Connection) -> None:
+    if not _table_exists(conn, "activity_runs"):
+        return
+    if "roster_id" in _columns(conn, "activity_runs"):
+        return
+    conn.execute(
+        "ALTER TABLE activity_runs ADD COLUMN roster_id INTEGER "
+        "REFERENCES rosters(id) ON DELETE SET NULL"
+    )
+
+
 def _migrate_participants_add_last_seen(conn: sqlite3.Connection) -> None:
     if not _table_exists(conn, "participants"):
         return
@@ -314,6 +343,7 @@ def init_db(db_path: Path) -> None:
         conn.executescript(SCHEMA)
         # idempotent migrations for DBs that already have new tables
         drop_sessions_quiz_reference(conn)
+        _migrate_activity_runs_add_roster_id(conn)
         _migrate_quizzes_add_type(conn)
         _migrate_participants_add_finalized_by(conn)
         _migrate_participants_add_last_seen(conn)

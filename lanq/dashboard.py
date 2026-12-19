@@ -2,6 +2,7 @@ import sqlite3
 
 from lanq.polling import poll_dashboard_payload
 from lanq.qna import qna_dashboard_payload
+from lanq.roster_storage import roster_students
 from lanq.sessions import session_payload, snapshot_of
 from lanq.students import saved_answers
 
@@ -116,6 +117,21 @@ def dashboard_payload(conn: sqlite3.Connection, session: sqlite3.Row) -> dict:
         return qna_dashboard_payload(conn, session)
     snapshot = snapshot_of(session)
     session_id = int(session["id"])
+    roster_id = (
+        session["roster_id"]
+        if "roster_id" in session.keys()
+        else None
+    )
+    if roster_id is not None and str(session["status"]) == "active":
+        allowed_students = roster_students(conn, int(roster_id))
+    else:
+        allowed_students = snapshot.get(
+            "allowed_students",
+            [
+                {"student_id": student_id, "name": ""}
+                for student_id in snapshot.get("allowed_student_ids", [])
+            ],
+        )
     answers = answers_by_participant(conn, session_id)
     roster = roster_entries(conn, session, answers)
 
@@ -140,8 +156,9 @@ def dashboard_payload(conn: sqlite3.Connection, session: sqlite3.Row) -> dict:
     ]
 
     return {
-        "session": session_payload(session),
+        "session": session_payload(session, conn),
         "roster": roster,
+        "allowed_students": allowed_students,
         "accuracy": accuracy_stats(
             snapshot,
             answers,
