@@ -7,6 +7,10 @@ code. Pages, scripts, and styles are all served locally — no CDNs, no external
 The toolkit is built around quizzes, polls, Q&A, and a shared file library. This guide
 covers running a quiz.
 
+## Demo video
+
+[Watch the LAN-CLASS demo](https://youtu.be/tVaFVPMswQY)
+
 ## Requirements
 
 - Python 3.11+
